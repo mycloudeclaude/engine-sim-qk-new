@@ -6,6 +6,7 @@
 #include "rigid_body_system.h"
 #include "static_force_generator.h"
 #include "fixed_position_constraint.h"
+#include "simple_rotational_friction_generator.h"
 
 class DoublePendulumApplication : public EngineSimApplication {
 public:
@@ -33,6 +34,7 @@ protected:
 
     StaticForceGenerator m_fg0;
     StaticForceGenerator m_fg1;
+    SimpleRotationalFrictionGenerator m_friction0;
 
     FixedPositionConstraint m_c0;
     FixedPositionConstraint m_c1;

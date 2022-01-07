@@ -10,6 +10,7 @@
 ArticulatedPendulumApplication::ArticulatedPendulumApplication() {
     m_r0 = 0.75;
     m_r1 = 1.5;
+    m_g = 10.0;
 }
 
 ArticulatedPendulumApplication::~ArticulatedPendulumApplication() {
@@ -51,16 +52,27 @@ void ArticulatedPendulumApplication::initialize() {
     m_c1.m_body2PositionX = -m_r1;
 
     m_fg0.m_body = &m_pendulum0;
-    m_fg0.m_forceY = -10.0 * m_pendulum0.m_mass;
+    m_fg0.m_forceY = -m_g * m_pendulum0.m_mass;
     
     m_fg1.m_body = &m_pendulum1;
-    m_fg1.m_forceY = -10.0 * m_pendulum1.m_mass;
+    m_fg1.m_forceY = -m_g * m_pendulum1.m_mass;
+
+    m_friction1.m_body0 = &m_pendulum0;
+    m_friction1.m_body1 = &m_pendulum1;
+    m_friction1.m_constraint = &m_c1;
+    m_friction1.m_frictionCoefficient = 0.025;
+
+    m_friction0.m_body0 = &m_pendulum0;
+    m_friction0.m_constraint = &m_c0;
+    m_friction0.m_frictionCoefficient = 0.025;
 
     m_rigidBodySystem.addConstraint(&m_c0);
     m_rigidBodySystem.addConstraint(&m_c1);
 
     m_rigidBodySystem.addForceGenerator(&m_fg0);
     m_rigidBodySystem.addForceGenerator(&m_fg1);
+    m_rigidBodySystem.addForceGenerator(&m_friction0);
+    m_rigidBodySystem.addForceGenerator(&m_friction1);
 
     m_rigidBodySystem.addRigidBody(&m_pendulum0);
     m_rigidBodySystem.addRigidBody(&m_pendulum1);
@@ -69,9 +81,7 @@ void ArticulatedPendulumApplication::initialize() {
 }
 
 void ArticulatedPendulumApplication::process(float dt) {
-    if (m_engine.IsKeyDown(ysKey::Code::A)) {
-        m_rigidBodySystem.process(1 / 60.0);
-    }
+    m_rigidBodySystem.process(1 / 60.0);
 
     if (m_engine.ProcessKeyDown(ysKey::Code::Space)) {
         m_pendulum1.m_angularVelocity = 1;
@@ -83,8 +93,8 @@ void ArticulatedPendulumApplication::render() {
     drawPendulum(0, 0, m_pendulum1.m_positionX, m_pendulum1.m_positionY, m_pendulum1.m_orientation, m_r1);
 
     const double g_potential =
-        10 * (m_pendulum1.m_positionY + m_r0 + m_r1) * m_pendulum1.m_mass +
-        10 * (m_pendulum0.m_positionY + m_r0) * m_pendulum0.m_mass;
+        m_g * (m_pendulum1.m_positionY + m_r0 * 2 + m_r1) * m_pendulum1.m_mass +
+        m_g * (m_pendulum0.m_positionY + m_r0) * m_pendulum0.m_mass;
 
     std::stringstream ss;
     ss << "Articulated Pendulum Demo\n";
