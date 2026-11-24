@@ -23,6 +23,7 @@ public:
 
     struct Parameters {
         SystemType systemType = SystemType::NsvOptimized;
+        int sleSolverMaxIterations = 128;   // 晴空：脚本里的 max_sle_solver_steps
     };
 
     static constexpr int DynoTorqueSamples = 512;
@@ -36,6 +37,8 @@ public:
     void releaseSimulation();
 
     virtual void startFrame(double dt);
+    // 晴空：离线渲染用，固定步数（不按音频延迟自动调整）
+    void startFrameFixed(int steps);
     bool simulateStep();
     virtual double getTotalExhaustFlow() const;
     int readAudioOutput(int samples, int16_t *target);

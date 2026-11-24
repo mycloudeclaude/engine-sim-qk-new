@@ -91,6 +91,13 @@ private node _engine => __engine_sim__engine {
     input jitter [float];
     input noise [float];
 
+    // 晴空：兼容 0.1.14a 社区版脚本的参数
+    input max_sle_solver_steps [int];
+    input fluid_simulation_steps [int];
+    input convolution [float];
+    input heat_transfer_coefficient [float];
+    input block_temperature [float];
+
     alias output __out [engine_channel];
 }
 
@@ -115,6 +122,12 @@ public node engine {
     input jitter: 0.5;
     input noise: 1.0;
 
+    input max_sle_solver_steps: 128;
+    input fluid_simulation_steps: 8;
+    input convolution: 1.0;
+    input heat_transfer_coefficient: 100.0;
+    input block_temperature: celcius(90);
+
     alias output __out [_engine]:
         _engine(
             name: name,
@@ -132,7 +145,13 @@ public node engine {
             simulation_frequency: simulation_frequency,
             hf_gain: hf_gain,
             jitter: jitter,
-            noise: noise
+            noise: noise,
+
+            max_sle_solver_steps: max_sle_solver_steps,
+            fluid_simulation_steps: fluid_simulation_steps,
+            convolution: convolution,
+            heat_transfer_coefficient: heat_transfer_coefficient,
+            block_temperature: block_temperature
         );
 }
 
@@ -154,14 +173,15 @@ public node governor => __engine_sim__governor {
 
 // Crankshaft
 public node crankshaft_parameter_defaults {
+    // 晴空：默认值和 0.1.14a 一致（社区脚本常常省略这几个）
     input throw: 0.0;
-    input flywheel_mass: 0.0;
-    input mass: 0.0;
-    input friction_torque: 0.0;
-    input moment_of_inertia: 0.0;
+    input flywheel_mass: 20 * units.lb;
+    input mass: 75.0 * units.lb;
+    input friction_torque: 5.0 * units.lb_ft;
+    input moment_of_inertia: 0.4;
     input position_x: 0.0;
     input position_y: 0.0;
-    input tdc: 0.0;
+    input tdc: 90 * units.deg;
 }
 
 private node _crankshaft => __engine_sim__crankshaft {
@@ -551,6 +571,7 @@ public node exhaust_system_parameters {
     input primary_flow_rate: k_carb(100.0);
     input audio_volume: 1.0;
     input velocity_decay: 1.0;
+    input backflow_atmospheric_mixing: 0.0;   // 晴空：0.1.14a 的参数，这里接受但不模拟
 }
 
 private node _exhaust_system => __engine_sim__exhaust_system {
@@ -574,6 +595,7 @@ public node exhaust_system {
     input primary_flow_rate: parameters.primary_flow_rate;
     input audio_volume: parameters.audio_volume;
     input velocity_decay: parameters.velocity_decay;
+    input backflow_atmospheric_mixing: parameters.backflow_atmospheric_mixing;
     input impulse_response;
     alias output __out [_exhaust_system]:
         _exhaust_system(
@@ -600,7 +622,7 @@ public node ignition_wire => __engine_sim__ignition_wire {
     alias output __out [ignition_wire_channel];
 }
 
-public node vehicle => __engine_sim__vehicle {
+private node _vehicle => __engine_sim__vehicle {
     input mass [float]: 1000 * units.kg;
     input drag_coefficient [float]: 0.25;
     input cross_sectional_area [float]: (72 * units.inch) * (72 * units.inch);
@@ -611,7 +633,56 @@ public node vehicle => __engine_sim__vehicle {
     alias output __out [vehicle_channel];
 }
 
-public node transmission => __engine_sim__transmission {
+public node vehicle {
+    input mass: 1000 * units.kg;
+    input drag_coefficient: 0.25;
+    input cross_sectional_area: (72 * units.inch) * (72 * units.inch);
+    input diff_ratio: 3.42;
+    input tire_radius: 10 * units.inch;
+    input rolling_resistance: 2000;
+
+    // 晴空：0.1.14a 的扩展参数，接受但不模拟（录音用测功机，不影响声音）
+    input stiffness: 50 * units.lb_ft / units.deg;
+    input damping: 1.0;
+    input max_flex: 30 * units.deg;
+    input limit_flex: true;
+    input simulate_flex: false;
+    input max_brake_force: 5000 * units.N;
+    input coeff_static_friction: 0.7;
+    input coeff_dynamic_friction: 0.7 * 0.7;
+    input wheel_base: 70 * units.inch;
+    input track: 60 * units.inch;
+    input max_brake_torque: 600 * units.lb_ft;
+    input center_of_mass: 3.0 * units.inch;
+    input weight_transfer_bias: 1.0;
+    input vehicle_asset_file: "";
+
+    alias output __out [_vehicle]:
+        _vehicle(
+            mass: mass,
+            drag_coefficient: drag_coefficient,
+            cross_sectional_area: cross_sectional_area,
+            diff_ratio: diff_ratio,
+            tire_radius: tire_radius,
+            rolling_resistance: rolling_resistance
+        );
+}
+
+private node _transmission => __engine_sim__transmission {
     input max_clutch_torque [float]: 1000 * units.lb_ft;
     alias output __out [transmission_channel];
+}
+
+public node transmission {
+    input max_clutch_torque: 1000 * units.lb_ft;
+
+    // 晴空：0.1.14a 的离合器柔性参数，接受但不模拟
+    input max_clutch_flex: 5 * units.deg;
+    input limit_clutch_flex: true;
+    input clutch_stiffness: 100 * units.lb_ft / units.deg;
+    input clutch_damping: 1.0;
+    input simulate_flex: false;
+
+    alias output __out [_transmission]:
+        _transmission(max_clutch_torque: max_clutch_torque);
 }

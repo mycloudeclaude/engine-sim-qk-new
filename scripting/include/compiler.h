@@ -32,6 +32,7 @@ namespace es_script {
         static Output *output();
 
         void initialize();
+        void addSearchPath(const std::string &path);  // 晴空：命令行工具指定 es/ 目录
         bool compile(const piranha::IrPath &path);
         Output execute();
         void destroy();

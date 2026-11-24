@@ -3,6 +3,24 @@ cmake_minimum_required(VERSION 3.10)
 option(DTV "Enable video output" OFF)
 option(PIRANHA_ENABLED "Enable scripting input" ON)
 option(DISCORD_ENABLED "Enable Discord Rich Presence" ON)
+# 晴空：只编译模拟核心 + 脚本 + 命令行录音工具（不要图形界面 / DirectX，Linux 也能编）
+option(ES_HEADLESS "Build only the simulation core and the es-record tool" OFF)
+if (ES_HEADLESS)
+    set(DISCORD_ENABLED OFF CACHE BOOL "" FORCE)
+    set(DTV OFF CACHE BOOL "" FORCE)
+    add_compile_definitions(ATG_ENGINE_SIM_HEADLESS)
+endif (ES_HEADLESS)
+
+if (MSVC)
+    # 晴空：源码里有中文注释（UTF-8 无 BOM），中文 Windows 默认按 GBK 读会出错
+    add_compile_options(/utf-8)
+endif ()
+
+if (NOT MSVC)
+    # 子模块是按 MSVC 写的；clang 加上兼容头就能编（GCC 不接受类里的显式特化，用 clang）
+    add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/qk_portability.h)
+    add_compile_options(-Wno-everything -fdelayed-template-parsing -fms-extensions)
+endif ()
 
 if (DTV)
     add_compile_definitions(ATG_ENGINE_SIM_VIDEO_CAPTURE)
@@ -27,6 +45,7 @@ set(CMAKE_CXX_STANDARD 17)
 # ========================================================
 # GTEST
 
+if (NOT ES_HEADLESS)
 include(FetchContent)
 FetchContent_Declare(
     googletest
@@ -41,6 +60,7 @@ set_property(TARGET gmock PROPERTY FOLDER "gtest")
 set_property(TARGET gmock_main PROPERTY FOLDER "gtest")
 set_property(TARGET gtest PROPERTY FOLDER "gtest")
 set_property(TARGET gtest_main PROPERTY FOLDER "gtest")
+endif (NOT ES_HEADLESS)
 
 # ========================================================
 
@@ -134,10 +154,16 @@ add_library(engine-sim STATIC
     include/vtec_valvetrain.h
 )
 
-target_link_libraries(engine-sim
-    simple-2d-constraint-solver
-    csv-io
-    delta-basic)
+if (ES_HEADLESS)
+    target_link_libraries(engine-sim
+        simple-2d-constraint-solver
+        csv-io)
+else ()
+    target_link_libraries(engine-sim
+        simple-2d-constraint-solver
+        csv-io
+        delta-basic)
+endif ()
 
 target_include_directories(engine-sim
     PUBLIC dependencies/submodules)
@@ -190,6 +216,14 @@ if (PIRANHA_ENABLED)
         csv-io
         piranha)
 endif (PIRANHA_ENABLED)
+
+if (ES_HEADLESS)
+    add_subdirectory(dependencies/submodules/simple-2d-constraint-solver)
+    add_subdirectory(dependencies/submodules/csv-io)
+    add_subdirectory(dependencies/submodules/piranha)
+    add_subdirectory(tools/es-record)
+    return()
+endif (ES_HEADLESS)
 
 if (DISCORD_ENABLED)
     add_library(discord STATIC

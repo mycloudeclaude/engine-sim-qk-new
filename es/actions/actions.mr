@@ -152,6 +152,12 @@ public node k_28inH2O => __engine_sim__k_28inH2O {
     alias output __out [float];
 }
 
+// 晴空：0.1.14a 的 32 英寸水柱流量。流量 ∝ √压差，换算成 28 英寸水柱再用原来的公式
+public node k_32inH2O {
+    input flow: 1.0;
+    alias output __out: k_28inH2O(flow * 0.935414346693485);
+}
+
 public node k_carb => __engine_sim__k_carb {
     input flow [float]: 1.0;
     alias output __out [float];
@@ -217,12 +223,12 @@ public node harmonic_cam_lobe {
 }
 
 public node set_vehicle => __engine_sim__set_vehicle {
-    input vehicle [vehicle];
+    input vehicle [vehicle_channel];
 }
 
 private node _add_gear => __engine_sim__add_gear {
     input ratio [float];
-    input transmission [transmission];
+    input transmission [transmission_channel];
 }
 
 public node add_gear {
@@ -234,5 +240,16 @@ public node add_gear {
 }
 
 public node set_transmission => __engine_sim__set_transmission {
-    input transmission [transmission];
+    input transmission [transmission_channel];
+}
+
+// 晴空：0.1.14a 的写法 run(engine:, transmission:, vehicle:)
+public node run {
+    input engine;
+    input transmission: transmission();
+    input vehicle: vehicle();
+
+    set_engine(engine)
+    set_transmission(transmission)
+    set_vehicle(vehicle)
 }

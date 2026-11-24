@@ -10,3 +10,7 @@ compile_commands.json
 
 # Blender temporary files
 *.blend1
+
+# 晴空
+/build*/
+error_log.log

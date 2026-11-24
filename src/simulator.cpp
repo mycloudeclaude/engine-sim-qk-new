@@ -29,8 +29,9 @@ void Simulator::initialize(const Parameters &params) {
     if (params.systemType == SystemType::NsvOptimized) {
         atg_scs::OptimizedNsvRigidBodySystem *system =
             new atg_scs::OptimizedNsvRigidBodySystem;
-        system->initialize(
-            new atg_scs::GaussSeidelSleSolver);
+        atg_scs::GaussSeidelSleSolver *solver = new atg_scs::GaussSeidelSleSolver;
+        solver->m_maxIterations = params.sleSolverMaxIterations;
+        system->initialize(solver);
         m_system = system;
     }
     else {
@@ -84,6 +85,24 @@ void Simulator::startFrame(double dt) {
             m_steps = 0;
         }
     }
+
+    if (m_steps > 0) {
+        for (int i = 0; i < m_engine->getIntakeCount(); ++i) {
+            m_engine->getIntake(i)->m_flowRate = 0;
+        }
+    }
+}
+
+void Simulator::startFrameFixed(int steps) {
+    if (m_engine == nullptr) {
+        m_steps = 0;
+        return;
+    }
+
+    m_simulationStart = std::chrono::steady_clock::now();
+    m_currentIteration = 0;
+    m_synthesizer.setInputSampleRate(m_simulationFrequency * m_simulationSpeed);
+    m_steps = steps;
 
     if (m_steps > 0) {
         for (int i = 0; i < m_engine->getIntakeCount(); ++i) {

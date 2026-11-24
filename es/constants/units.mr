@@ -129,3 +129,9 @@ public node unit_names {
     output horsepower: hp;
     output kilowatt: kW;
 }
+
+// 晴空：0.1.14a 的摄氏度换算
+public node celcius {
+    input __in: 0.0;
+    alias output __out: __in + 273.15;
+}

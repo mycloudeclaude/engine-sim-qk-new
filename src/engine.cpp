@@ -71,6 +71,11 @@ void Engine::initialize(const Parameters &params) {
     m_initialSimulationFrequency = params.initialSimulationFrequency;
     m_initialJitter = params.initialJitter;
     m_initialNoise = params.initialNoise;
+    m_maxSleSolverSteps = params.maxSleSolverSteps > 0 ? params.maxSleSolverSteps : 128;
+    m_fluidSimulationSteps = params.fluidSimulationSteps > 0 ? params.fluidSimulationSteps : 8;
+    m_convolution = params.convolution;
+    m_heatTransferCoefficient = params.heatTransferCoefficient;
+    m_blockTemperature = params.blockTemperature;
 
     m_crankshafts = new Crankshaft[m_crankshaftCount];
     m_cylinderBanks = new CylinderBank[m_cylinderBankCount];
@@ -387,10 +392,11 @@ Simulator *Engine::createSimulator(Vehicle *vehicle, Transmission *transmission)
     PistonEngineSimulator *simulator = new PistonEngineSimulator;
     Simulator::Parameters simulatorParams;
     simulatorParams.systemType = Simulator::SystemType::NsvOptimized;
+    simulatorParams.sleSolverMaxIterations = m_maxSleSolverSteps;
     simulator->initialize(simulatorParams);
 
     simulator->loadSimulation(this, vehicle, transmission);
-    simulator->setFluidSimulationSteps(8);
+    simulator->setFluidSimulationSteps(m_fluidSimulationSteps);
 
     return static_cast<Simulator *>(simulator);
 }

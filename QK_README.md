@@ -1,0 +1,66 @@
+# engine-sim-qk：晴空的 engine-sim 分支
+
+基于 [ange-yaghi/engine-sim](https://github.com/ange-yaghi/engine-sim)（MIT 协议，见 `LICENSE`）。
+`main` 分支是上游原样；改动在 `qk/recorder` 分支。
+
+## 这个分支多了什么
+
+1. **`es-record` 命令行录音工具**（`tools/es-record/`）
+   不开窗口、不要声卡、不要 DirectX：读引擎脚本 → 用测功机定住转速 → 直接从合成器里取声音（不经过自动音量），写 WAV。
+   Linux 和 Windows 都能编。
+2. **兼容 0.1.14a 社区版脚本**（Discord 上分享的 `.mr` 大多是给 0.1.14a 写的）
+   - `run(engine:, transmission:, vehicle:)`、`k_32inH2O`、`celcius()`
+   - 引擎参数 `convolution`、`max_sle_solver_steps`、`fluid_simulation_steps`（真的生效）；
+     `heat_transfer_coefficient`、`block_temperature`（接受，不模拟）
+   - 车辆 `max_brake_force`、车身 / 离合器柔性等参数（接受，不模拟：录音用测功机，不影响声音）
+   - 排气 `backflow_atmospheric_mixing`（接受，不模拟）
+   - 曲轴参数默认值和 0.1.14a 一致
+   - 冲击响应库占好了 `smooth_00`–`smooth_99` 的名字：社区预设常引用作者自己加的冲击响应文件，
+     把 wav 放进 `es/sound-library/smooth/` 就用它，没有时录音工具退回 `smooth_39` 并提示
+   - **不支持**：转子发动机（wankel）
+3. **能用 clang 编译**（`include/qk_portability.h`）：原来只能用 MSVC。这也是以后移植到安卓（NDK 用的就是 clang）的第一步。
+4. 修了两个只在非 MSVC 编译器上出现的问题：`GasSystem::Mix` 的默认参数、`constants` / `units` 的重复定义。
+
+## 编译
+
+### Linux（只编录音工具）
+```
+sudo apt-get install clang cmake bison flex libboost-filesystem-dev googletest
+git submodule update --init --recursive
+CC=clang CXX=clang++ cmake -S . -B build -DES_HEADLESS=ON -DCMAKE_BUILD_TYPE=Release \
+    -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
+make -C build -j es-record
+```
+（GCC 不行：子模块 piranha 里有类内显式特化，只有 MSVC / clang 接受。）
+
+### Windows
+和上游一样用 Visual Studio + CMake 编整个程序；只要录音工具就加 `-DES_HEADLESS=ON`。
+
+## 用法
+
+```
+# 实测这台机器上模拟 1 秒声音要多少 CPU
+es-record 引擎.mr bench 5 --es es/
+
+# 录分层：每个转速录全油门（on_*.wav）和松油门（off_*.wav）
+es-record 引擎.mr layers 输出目录 --es es/ [--rpm 800,1200,...] [--secs 3] [--settle 1.5]
+
+# 试听：怠速 → 全油门拉到红线 → 松油门回落（12 秒）
+es-record 引擎.mr demo 试听.wav --es es/
+```
+
+- 社区脚本（末尾自己调用 `main()` 的）直接给路径；上游自带的 `assets/engines/...` 里的脚本没有调用 `main()`，
+  要写一个三行的包装文件：
+  ```
+  import "engine_sim.mr"
+  import "/绝对路径/assets/engines/atg-video-2/07_gm_ls.mr"
+  main()
+  ```
+- 输出是 44.1 kHz 单声道 float32，**没有自动音量**，所以各段之间的响度差是真实的；同一台引擎的所有分层要用同一个增益做归一化。
+- `layers.csv` 记录每段的实际平均转速、转速抖动、响度。
+- `QK_TRACE=1` 时打印转速、节气门、进气歧管压力、测功机扭矩。
+
+## 注意
+- 录音前先用起动机按正方向把发动机带起来，再上测功机（`Rig::load` 里做了）。
+  测功机只看当前转向，转速为 0 时直接定转速会把发动机往反方向拖，进气歧管被打成几个大气压，声音全是错的。
+- 社区预设的版权归作者，商用录音前请征得作者同意并在产品里致谢。

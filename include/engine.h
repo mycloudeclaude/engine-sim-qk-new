@@ -44,6 +44,13 @@ class Engine : public Part {
             double initialHighFrequencyGain;
             double initialNoise;
             double initialJitter;
+
+            // 晴空：0.1.14a 社区版脚本的参数
+            int maxSleSolverSteps = 128;
+            int fluidSimulationSteps = 8;
+            double convolution = 1.0;
+            double heatTransferCoefficient = 100.0;
+            double blockTemperature = 363.15;
         };
 
     public:
@@ -106,6 +113,11 @@ class Engine : public Part {
         double getInitialHighFrequencyGain() const { return m_initialHighFrequencyGain; }
         double getInitialNoise() const { return m_initialNoise; }
         double getInitialJitter() const { return m_initialJitter; }
+        int getMaxSleSolverSteps() const { return m_maxSleSolverSteps; }
+        int getFluidSimulationSteps() const { return m_fluidSimulationSteps; }
+        double getConvolution() const { return m_convolution; }
+        double getHeatTransferCoefficient() const { return m_heatTransferCoefficient; }
+        double getBlockTemperature() const { return m_blockTemperature; }
 
         virtual Simulator *createSimulator(Vehicle *vehicle, Transmission *transmission);
 
@@ -134,6 +146,11 @@ class Engine : public Part {
         double m_initialSimulationFrequency;
         double m_initialHighFrequencyGain;
         double m_initialNoise;
+        int m_maxSleSolverSteps = 128;
+        int m_fluidSimulationSteps = 8;
+        double m_convolution = 1.0;
+        double m_heatTransferCoefficient = 100.0;
+        double m_blockTemperature = 363.15;
         double m_initialJitter;
 
         ExhaustSystem *m_exhaustSystems;

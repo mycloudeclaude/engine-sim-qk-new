@@ -1,7 +1,9 @@
 #include "../include/synthesizer.h"
 
 #include "../include/utilities.h"
+#ifndef ATG_ENGINE_SIM_HEADLESS
 #include "../include/delta.h"
+#endif
 
 #include <cassert>
 #include <cmath>
@@ -278,15 +280,13 @@ void Synthesizer::setInputSampleRate(double sampleRate) {
     }
 }
 
-int16_t Synthesizer::renderAudio(int inputSample) {
+float Synthesizer::renderSampleRaw(int inputSample) {
     const float airNoise = m_audioParameters.airNoise;
     const float dF_F_mix = m_audioParameters.dF_F_mix;
     const float convAmount = m_audioParameters.convolution;
 
     float signal = 0;
     for (int i = 0; i < m_inputChannelCount; ++i) {
-        const float r_0 = 2.0 * ((double)rand() / RAND_MAX) - 1.0;
-
         const float jitteredSample =
             m_filters[i].jitterFilter.fast_f(m_inputChannels[i].transferBuffer[inputSample]);
 
@@ -304,7 +304,7 @@ int16_t Synthesizer::renderAudio(int inputSample) {
         float v_in =
             f_p * dF_F_mix
             + f * r_mixed * (1 - dF_F_mix);
-        if (fpclassify(v_in) == FP_SUBNORMAL) {
+        if (std::fpclassify(v_in) == FP_SUBNORMAL) {
             v_in = 0;
         }
 
@@ -315,7 +315,11 @@ int16_t Synthesizer::renderAudio(int inputSample) {
         signal += v;
     }
 
-    signal = m_antialiasing.fast_f(signal);
+    return m_antialiasing.fast_f(signal);
+}
+
+int16_t Synthesizer::renderAudio(int inputSample) {
+    const float signal = renderSampleRaw(inputSample);
 
     m_levelingFilter.p_target = m_audioParameters.levelerTarget;
     const float v_leveled = m_levelingFilter.f(signal) * m_audioParameters.volume;
@@ -328,6 +332,28 @@ int16_t Synthesizer::renderAudio(int inputSample) {
     }
 
     return static_cast<int16_t>(r_int);
+}
+
+int Synthesizer::renderOffline(float *target, int maxSamples) {
+    if (m_inputChannelCount == 0) return 0;
+
+    const int n = std::min(
+        std::min(maxSamples, m_inputBufferSize),
+        (int)m_inputChannels[0].data.size());
+    for (int i = 0; i < m_inputChannelCount; ++i) {
+        m_inputChannels[i].data.read(n, m_inputChannels[i].transferBuffer);
+        m_inputChannels[i].data.removeBeginning(n);
+        m_filters[i].airNoiseLowPass.setCutoffFrequency(
+            static_cast<float>(m_audioParameters.airNoiseFrequencyCutoff), m_audioSampleRate);
+        m_filters[i].jitterFilter.setJitterScale(m_audioParameters.inputSampleNoise);
+    }
+
+    for (int i = 0; i < n; ++i) {
+        target[i] = renderSampleRaw(i) * m_audioParameters.volume;
+    }
+
+    m_latency = (int)m_inputChannels[0].data.size();
+    return n;
 }
 
 double Synthesizer::getLevelerGain() {
