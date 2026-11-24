@@ -3,7 +3,7 @@
 > **做引擎声之前先读 `AGENTS.md`**：声音必须和图形版一致（自动音量必须开），哪些事必须先问所有者。
 
 基于 [ange-yaghi/engine-sim](https://github.com/ange-yaghi/engine-sim)（MIT 协议，见 `LICENSE`）。
-`main` 分支是上游原样；改动在 `qk/recorder` 分支。
+`main` 分支 = 上游 engine-sim + 晴空的改动（上游原样在 tag 和历史里）。
 
 ## 这个分支多了什么
 
