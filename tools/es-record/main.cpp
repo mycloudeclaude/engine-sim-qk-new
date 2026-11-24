@@ -12,6 +12,7 @@
 // 通用参数：--es 路径（引擎库 es/ 所在目录，默认在程序旁边和当前目录里找）
 //          --freq N（覆盖脚本里的 simulation_frequency）
 //          --gain G（输出整体增益，默认 1）
+//          --leveler（加上图形版的自动音量：听起来和图形版一样，但各段响度会被拉平）
 
 #include "../../include/engine.h"
 #include "../../include/simulator.h"
@@ -43,6 +44,7 @@ namespace {
         double benchSecs = 5.0;
         double freq = 0;
         double gain = 1.0;
+        bool leveler = false;
     };
 
     std::vector<double> parseList(const std::string &s) {
@@ -73,6 +75,7 @@ namespace {
         double frameDt = 1.0 / 60.0;
         double stepAcc = 0;
         double gain = 1.0;
+        bool leveler = false;
         std::vector<float> tmp;
 
         bool load(const Options &o) {
@@ -151,6 +154,7 @@ namespace {
             }
 
             gain = o.gain;
+            leveler = o.leveler;
             tmp.resize(1 << 16);
 
             engine->getIgnitionModule()->m_enabled = true;
@@ -177,7 +181,7 @@ namespace {
             while (sim->simulateStep()) { /* void */ }
             sim->endFrame();
             int n;
-            while ((n = sim->synthesizer().renderOffline(tmp.data(), (int)tmp.size())) > 0) {
+            while ((n = sim->synthesizer().renderOffline(tmp.data(), (int)tmp.size(), leveler)) > 0) {
                 if (out != nullptr) {
                     for (int i = 0; i < n; ++i) out->push_back(tmp[i] * (float)gain);
                 }
@@ -310,6 +314,23 @@ namespace {
         return 0;
     }
 
+    // 和图形版一样的「空挡自由转」：怠速 secs1 秒 → 油门 thr 保持 secs2 秒 → 松开 secs3 秒（不用测功机）
+    int runFree(const Options &o, double thr, double s1, double s2, double s3) {
+        Rig rig;
+        if (!rig.load(o)) return 1;
+        std::vector<float> audio;
+        rig.setThrottle(0.0);
+        rig.sim->m_starterMotor.m_enabled = true;   // 和图形版按住 S 一样：怠速段起动机一直带着
+        for (int i = 0; i < (int)(s1 * 60); ++i) { rig.frame(&audio); rig.trace("idle"); }
+        rig.sim->m_starterMotor.m_enabled = false;
+        rig.setThrottle(thr);
+        for (int i = 0; i < (int)(s2 * 60); ++i) { rig.frame(&audio); rig.trace("thr"); }
+        rig.setThrottle(0.0);
+        for (int i = 0; i < (int)(s3 * 60); ++i) { rig.frame(&audio); rig.trace("lift"); }
+        qk::writeWavFloat(o.out, audio, 44100);
+        return 0;
+    }
+
     int runDemo(const Options &o) {
         Rig rig;
         if (!rig.load(o)) return 1;
@@ -355,6 +376,7 @@ int main(int argc, char **argv) {
     int i = 3;
     if ((o.mode == "layers" || o.mode == "demo") && argc > 3) o.out = argv[i++];
     if (o.mode == "probe") i = 6;
+    if (o.mode == "free") i = 8;
     if (o.mode == "bench" && argc > 3 && argv[3][0] != '-') o.benchSecs = std::atof(argv[i++]);
     for (; i < argc; ++i) {
         const std::string a = argv[i];
@@ -365,6 +387,7 @@ int main(int argc, char **argv) {
         else if (a == "--es") o.esPath = next();
         else if (a == "--freq") o.freq = std::atof(next().c_str());
         else if (a == "--gain") o.gain = std::atof(next().c_str());
+        else if (a == "--leveler") o.leveler = true;
         else {
             usage();
             return 2;
@@ -372,6 +395,11 @@ int main(int argc, char **argv) {
     }
 
     if (o.mode == "bench") return runBench(o);
+    if (o.mode == "free" && argc >= 8) {
+        Options p = o;
+        p.out = argv[3];
+        return runFree(p, std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7]));
+    }
     if (o.mode == "probe" && argc >= 6) {
         Options p = o;
         return runProbe(p, std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]));

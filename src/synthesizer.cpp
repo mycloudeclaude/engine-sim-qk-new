@@ -334,7 +334,7 @@ int16_t Synthesizer::renderAudio(int inputSample) {
     return static_cast<int16_t>(r_int);
 }
 
-int Synthesizer::renderOffline(float *target, int maxSamples) {
+int Synthesizer::renderOffline(float *target, int maxSamples, bool leveled) {
     if (m_inputChannelCount == 0) return 0;
 
     const int n = std::min(
@@ -348,8 +348,20 @@ int Synthesizer::renderOffline(float *target, int maxSamples) {
         m_filters[i].jitterFilter.setJitterScale(m_audioParameters.inputSampleNoise);
     }
 
-    for (int i = 0; i < n; ++i) {
-        target[i] = renderSampleRaw(i) * m_audioParameters.volume;
+    if (leveled) {
+        // 和图形版一模一样：自动音量（快速峰值跟随，压到 levelerTarget），再换算到 ±1
+        m_levelingFilter.p_target = m_audioParameters.levelerTarget;
+        for (int i = 0; i < n; ++i) {
+            float v = m_levelingFilter.f(renderSampleRaw(i)) * m_audioParameters.volume;
+            if (v > INT16_MAX) v = INT16_MAX;
+            else if (v < INT16_MIN) v = INT16_MIN;
+            target[i] = v / 32768.0f;
+        }
+    }
+    else {
+        for (int i = 0; i < n; ++i) {
+            target[i] = renderSampleRaw(i) * m_audioParameters.volume;
+        }
     }
 
     m_latency = (int)m_inputChannels[0].data.size();

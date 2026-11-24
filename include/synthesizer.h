@@ -91,7 +91,7 @@ class Synthesizer {
         // 晴空：离线渲染。不开声音线程，把已经写进来的输入全部算成声音，
         // 输出浮点、不经过自动音量（leveler），这样各段录音的相对响度是真实的。
         // 返回写了多少个样本。
-        int renderOffline(float *target, int maxSamples);
+        int renderOffline(float *target, int maxSamples, bool leveled = false);
         float renderSampleRaw(int inputOffset);
 
         double getLevelerGain();
