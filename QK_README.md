@@ -49,6 +49,10 @@ es-record 引擎.mr layers 输出目录 --es es/ [--rpm 800,1200,...] [--secs 3]
 es-record 引擎.mr demo 试听.wav --es es/
 ```
 
+- 剪成循环：`python3 tools/es-record/make_loops.py 录音目录 输出目录 --ogg`
+  （整数个工作循环、首尾交叉淡化、循环重采样到 32 kHz、整台引擎统一增益，写 `layers.json`）
+- 检查：`python3 tools/es-record/playback_check.py 分层目录 回放.wav` 按车机 `createLayeredLoop` 的规则回放，
+  和 `demo` 直接模拟的结果对比（实测包络相关 0.98、平均差 1.5–2 dB）
 - 社区脚本（末尾自己调用 `main()` 的）直接给路径；上游自带的 `assets/engines/...` 里的脚本没有调用 `main()`，
   要写一个三行的包装文件：
   ```
@@ -59,6 +63,11 @@ es-record 引擎.mr demo 试听.wav --es es/
 - 输出是 44.1 kHz 单声道 float32，**没有自动音量**，所以各段之间的响度差是真实的；同一台引擎的所有分层要用同一个增益做归一化。
 - `layers.csv` 记录每段的实际平均转速、转速抖动、响度。
 - `QK_TRACE=1` 时打印转速、节气门、进气歧管压力、测功机扭矩。
+
+## 性能（决定能不能直接在车机上跑）
+实测（云服务器 Xeon 2.1 GHz 单核，clang -O3）：8 缸、10 kHz 模拟频率 ≈ 1.0 倍实时，也就是吃满一个核；
+加 `-ffast-math -march=native` 约 1.8 倍。时间大约一半在气体流动（进排气、燃烧室），一半在刚体约束求解，
+另有约 15% 在合成器的直接卷积（每个排气口每个样本 1 万次乘加，可以换成 FFT 卷积）。
 
 ## 注意
 - 录音前先用起动机按正方向把发动机带起来，再上测功机（`Rig::load` 里做了）。
