@@ -1,5 +1,7 @@
 # engine-sim-qk：晴空的 engine-sim 分支
 
+> **做引擎声之前先读 `AGENTS.md`**：声音必须和图形版一致（自动音量必须开），哪些事必须先问所有者。
+
 基于 [ange-yaghi/engine-sim](https://github.com/ange-yaghi/engine-sim)（MIT 协议，见 `LICENSE`）。
 `main` 分支是上游原样；改动在 `qk/recorder` 分支。
 
@@ -38,12 +40,18 @@ make -C build -j es-record
 
 ## 用法
 
+**一台引擎从脚本到素材一条命令**（按 AGENTS.md 的规则，参数在 `presets/<id>/record.json`）：
+```
+python3 tools/es-record/record_preset.py presets/emira --es-record build/tools/es-record/es-record
+```
+下面是它用到的单个命令：
+
 ```
 # 实测这台机器上模拟 1 秒声音要多少 CPU
 es-record 引擎.mr bench 5 --es es/
 
-# 录分层：每个转速录全油门（on_*.wav）和松油门（off_*.wav）
-es-record 引擎.mr layers 输出目录 --es es/ [--rpm 800,1200,...] [--secs 3] [--settle 1.5]
+# 录分层：每个转速 × 每档油门（--thr 0,0.1,1 → t000_800.wav …；不给 --thr = 全油门 on_ + 松油门 off_）
+es-record 引擎.mr layers 输出目录 --es es/ --leveler [--rpm 800,1200,...] [--thr 0,0.1,1] [--secs 3] [--settle 1.5]
 
 # 试听：怠速 → 全油门拉到红线 → 松油门回落（12 秒）
 es-record 引擎.mr demo 试听.wav --es es/

@@ -50,9 +50,13 @@ def main():
     ap.add_argument("--secs", type=float, default=1.5)
     ap.add_argument("--sr", type=int, default=32000)
     ap.add_argument("--ogg", action="store_true")
+    ap.add_argument("--gui", action="store_true",
+                    help="和图形版一致：录音必须是 --leveler 录的；不改采样率、不改增益，写 16 位 FLAC（图形版输出就是 16 位整数）")
     a = ap.parse_args()
     os.makedirs(a.dst, exist_ok=True)
 
+    if a.gui:
+        a.sr = 0
     rows = list(csv.DictReader(open(os.path.join(a.src, "layers.csv"))))
     loops = []
     for r in rows:
@@ -60,7 +64,7 @@ def main():
         x = x.astype(np.float64)
         rpm = float(r["mean_rpm"])
         loop, corr, cycles = best_loop(x, sr, rpm, a.secs)
-        if a.sr != sr:
+        if a.sr and a.sr != sr:
             # 循环着重采样（拼 3 份取中间），否则两头的滤波边缘会在接缝处「咔」一下
             g = np.gcd(a.sr, sr)
             up, down = a.sr // g, sr // g
@@ -70,23 +74,36 @@ def main():
         loops.append((r, rpm, loop, corr, cycles))
 
     peak = max(np.abs(l[2]).max() for l in loops)
-    gain = 10 ** (-3 / 20) / peak
+    gain = 1.0 if a.gui else 10 ** (-3 / 20) / peak
+    out_sr = a.sr if a.sr else sr
     meta = []
     for r, rpm, loop, corr, cycles in loops:
         y = (loop * gain).astype(np.float32)
         base = os.path.splitext(r["file"])[0]
         wav = os.path.join(a.dst, base + ".wav")
-        wavfile.write(wav, a.sr, y)
         name = base + ".wav"
-        if a.ogg:
+        if a.gui:
+            # 和图形版一样取整到 16 位（图形版是 lround 再限幅到 int16）
+            q = np.clip(np.round(y.astype(np.float64) * 32768.0), -32768, 32767).astype(np.int16)
+            wavfile.write(wav, out_sr, q)
+            flac = os.path.join(a.dst, base + ".flac")
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-c:a", "flac", "-compression_level", "8", flac], check=True)
+            os.remove(wav)
+            name = base + ".flac"
+            y = q.astype(np.float32) / 32768.0
+        else:
+            wavfile.write(wav, out_sr, y)
+        if a.ogg and not a.gui:
             ogg = os.path.join(a.dst, base + ".ogg")
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-c:a", "libvorbis", "-q:a", "5", ogg], check=True)
             os.remove(wav)
             name = base + ".ogg"
-        meta.append({"file": name, "rpm": round(rpm, 1), "set": int(r["set"]), "samples": len(y),
+        meta.append({"file": name, "rpm": round(rpm, 1), "set": int(r["set"]),
+                     "throttle": float(r.get("throttle", 1.0 if int(r["set"]) == 0 else 0.0)),
+                     "torque_nm": float(r["torque_nm"]) if r.get("torque_nm") else None, "samples": len(y),
                      "rms_db": round(float(20 * np.log10(np.sqrt(np.mean(y ** 2)) + 1e-12)), 1)})
         print(f"{name:16s} {rpm:7.0f} rpm  {cycles:3d} 个循环  首尾相似度 {corr:.3f}  响度 {meta[-1]['rms_db']:6.1f} dBFS")
-    json.dump({"gain": float(gain), "layers": meta}, open(os.path.join(a.dst, "layers.json"), "w"), indent=1, ensure_ascii=False)
+    json.dump({"gain": float(gain), "sample_rate": out_sr, "gui_identical": bool(a.gui), "layers": meta}, open(os.path.join(a.dst, "layers.json"), "w"), indent=1, ensure_ascii=False)
 
 
 if __name__ == "__main__":

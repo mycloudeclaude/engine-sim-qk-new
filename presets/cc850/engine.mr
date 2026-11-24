@@ -1,0 +1,503 @@
+// Engine Sim V0.1.14A
+// Koenigsegg HV8
+// Based on Modular 5.2 Voodoo
+//Built with Gemini 2026
+
+import "engine_sim.mr"
+
+units units()
+constants constants()
+impulse_response_library ir_lib()
+
+label cycle(2 * 360 * units.deg)
+float airfuel_ratio(9.765)
+
+
+// firing order: 15486372
+
+public node koenigseggHV8_distributor {
+    input wires;
+    input timing_curve;
+    input rev_limit: 8200 * units.rpm;
+	input limiter_duration: 0.038;
+    alias output __out:
+        ignition_module(timing_curve: timing_curve, rev_limit: rev_limit, limiter_duration: limiter_duration)
+            .connect_wire(wires.wire1, (0.0 / 8.0) * cycle)
+            .connect_wire(wires.wire5, (1.0 / 8.0) * cycle)
+            .connect_wire(wires.wire4, (2.0 / 8.0) * cycle)
+            .connect_wire(wires.wire8, (3.0 / 8.0) * cycle)
+            .connect_wire(wires.wire3, (4.0 / 8.0) * cycle)
+            .connect_wire(wires.wire7, (5.0 / 8.0) * cycle)
+            .connect_wire(wires.wire2, (6.0 / 8.0) * cycle)
+            .connect_wire(wires.wire6, (7.0 / 8.0) * cycle);
+}
+
+private node wires {
+    output wire1: ignition_wire();
+    output wire2: ignition_wire();
+    output wire3: ignition_wire();
+    output wire4: ignition_wire();
+    output wire5: ignition_wire();
+    output wire6: ignition_wire();
+    output wire7: ignition_wire();
+    output wire8: ignition_wire();
+}
+
+public node koenigseggHV8_cam_lobe_profile_int {
+    alias output __out:
+        harmonic_cam_lobe(
+            duration_at_50_thou: 248 * units.deg, // Aggressive intake duration for 8500 RPM high-flow breathing
+            gamma: 1.2,                           // Faster ramp rate to simulate modern low-friction finger followers
+            lift: 11.8 * units.mm,                // Modern DOHC 4-valve optimized lift height
+            steps: 100
+        );
+}
+
+public node koenigseggHV8_cam_lobe_profile_exh {
+    alias output __out:
+        harmonic_cam_lobe(
+            duration_at_50_thou: 244 * units.deg, // Adjusted duration to efficiently evacuate high-pressure turbo exhaust
+            gamma: 1.2,                           // Squared-off profile optimized for forced induction scavenging
+            lift: 11.5 * units.mm,                // Slightly lower exhaust lift to optimize port velocity
+            steps: 100
+        );
+}
+
+public node koenigseggHV8_camshaft_builder {
+    input in_lobe_profile: koenigseggHV8_cam_lobe_profile_int();
+    input ex_lobe_profile: koenigseggHV8_cam_lobe_profile_exh();
+    input intake_lobe_profile: in_lobe_profile;
+    input exhaust_lobe_profile: ex_lobe_profile;
+    input lobe_separation: 114.0 * units.deg;      // Widened for modern twin-turbo overlap control
+    input intake_lobe_center: lobe_separation;
+    input exhaust_lobe_center: lobe_separation;
+    input advance: 0.0 * units.deg;                // Normalized for high-RPM DOHC engine logic
+    input base_radius: 15.0 * units.mm;            // Converted to compact overhead cam metrics}
+
+    output intake_cam_0: _intake_cam_0;
+    output exhaust_cam_0: _exhaust_cam_0;
+    output intake_cam_1: _intake_cam_1;
+    output exhaust_cam_1: _exhaust_cam_1;
+
+    camshaft_parameters params(
+        advance: advance,
+        base_radius: base_radius
+    )
+
+    camshaft _intake_cam_0(params, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_0(params, lobe_profile: exhaust_lobe_profile)
+
+    camshaft _intake_cam_1(params, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_1(params, lobe_profile: exhaust_lobe_profile)
+
+
+    label rot30(30 * units.deg)
+	label rot60(60 * units.deg)
+    label rot90(90 * units.deg)
+    label rot120(120 * units.deg)
+    label rot180(180 * units.deg)
+    label rot360(360 * units.deg)
+
+    _intake_cam_0
+        .add_lobe(rot360 + intake_lobe_center + 0 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 6 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 4 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 2 * rot90)
+
+    _intake_cam_1
+        .add_lobe(rot360 + intake_lobe_center + 1 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 7 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 5 * rot90)
+        .add_lobe(rot360 + intake_lobe_center + 3 * rot90)
+
+    _exhaust_cam_0
+        .add_lobe(rot360 - exhaust_lobe_center + 0 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 6 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 4 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 2 * rot90)
+
+    _exhaust_cam_1
+        .add_lobe(rot360 - exhaust_lobe_center + 1 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 7 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 5 * rot90)
+        .add_lobe(rot360 - exhaust_lobe_center + 3 * rot90)
+}
+
+private node add_flow_sample {
+    input lift;
+    input flow;
+    input this;
+    alias output __out: this;
+
+    this.add_sample(lift * units.mm, k_28inH2O(flow))
+}
+
+public node koenigseggHV8_cam_head {
+    input intake_camshaft;
+    input exhaust_camshaft;
+    input chamber_volume: 41.50 * units.cc;
+    input flip_display: false;
+	
+	input flow_attenuation_in: 0.92;
+	input flow_attenuation_ex: 0.88;
+    input lift_scale: 1.0;
+    alias output __out: head;
+
+    function intake_flow(1 * units.mm)
+    intake_flow
+        .add_flow_sample( 0 * lift_scale,   0 * flow_attenuation_in)
+        .add_flow_sample( 1 * lift_scale,  45 * flow_attenuation_in)
+        .add_flow_sample( 2 * lift_scale,  95 * flow_attenuation_in)
+        .add_flow_sample( 3 * lift_scale, 145 * flow_attenuation_in)
+        .add_flow_sample( 4 * lift_scale, 195 * flow_attenuation_in)
+        .add_flow_sample( 5 * lift_scale, 240 * flow_attenuation_in)
+        .add_flow_sample( 6 * lift_scale, 280 * flow_attenuation_in)
+        .add_flow_sample( 7 * lift_scale, 312 * flow_attenuation_in)
+        .add_flow_sample( 8 * lift_scale, 338 * flow_attenuation_in)
+        .add_flow_sample( 9 * lift_scale, 356 * flow_attenuation_in)
+        .add_flow_sample(10 * lift_scale, 366 * flow_attenuation_in)
+        .add_flow_sample(11 * lift_scale, 370 * flow_attenuation_in)
+        .add_flow_sample(12 * lift_scale, 372 * flow_attenuation_in)
+
+    function exhaust_flow(1 * units.mm)
+    exhaust_flow
+        .add_flow_sample( 0 * lift_scale,   0 * flow_attenuation_ex)
+        .add_flow_sample( 1 * lift_scale,  35 * flow_attenuation_ex)
+        .add_flow_sample( 2 * lift_scale,  75 * flow_attenuation_ex)
+        .add_flow_sample( 3 * lift_scale, 115 * flow_attenuation_ex)
+        .add_flow_sample( 4 * lift_scale, 155 * flow_attenuation_ex)
+        .add_flow_sample( 5 * lift_scale, 192 * flow_attenuation_ex)
+        .add_flow_sample( 6 * lift_scale, 224 * flow_attenuation_ex)
+        .add_flow_sample( 7 * lift_scale, 250 * flow_attenuation_ex)
+        .add_flow_sample( 8 * lift_scale, 268 * flow_attenuation_ex)
+        .add_flow_sample( 9 * lift_scale, 278 * flow_attenuation_ex)
+        .add_flow_sample(10 * lift_scale, 282 * flow_attenuation_ex)
+        .add_flow_sample(11 * lift_scale, 283 * flow_attenuation_ex)
+        .add_flow_sample(12 * lift_scale, 284 * flow_attenuation_ex)
+		
+cylinder_head head(
+        chamber_volume: chamber_volume,
+        intake_runner_volume: circle_area(26.0 * units.mm) * 110.0 * units.mm,
+        intake_runner_cross_section_area: circle_area(26.0 * units.mm),
+        exhaust_runner_volume: circle_area(22.0 * units.mm) * 105.0 * units.mm,
+        exhaust_runner_cross_section_area: circle_area(22.0 * units.mm),
+
+        intake_port_flow: intake_flow,
+        exhaust_port_flow: exhaust_flow,
+        intake_camshaft: intake_camshaft,
+        exhaust_camshaft: exhaust_camshaft,
+        flip_display: flip_display
+    )
+}
+
+public node koenigseggHV8_ {
+    alias output __out: engine;
+
+    wires wires()
+
+    engine engine(
+        name: "Koenigsegg HVA V8",
+        starter_torque: 250 * units.lb_ft,
+		starter_speed: 1000 * units.rpm,
+		fuel: fuel(
+            max_turbulence_effect: 1.0,
+            max_dilution_effect: 1000.0,
+            max_burning_efficiency: 0.998,    // Calibrated for a highly efficient modern aluminum head setup
+            burning_efficiency_randomness: 0.0,
+			molecular_afr: 9.765
+        ),
+        redline: 8100 * units.rpm,
+		simulation_frequency: 10000,
+        throttle_gamma: 2.0,
+		noise: 0.2,
+		jitter: 0.215,
+		hf_gain: 0.02
+    )
+
+
+label bore(92.00 * units.mm)
+	label bore_spacing(104.0 * units.mm)
+    label stroke(95.25 * units.mm)
+    label rod_length(160.0 * units.mm)
+    label rod_mass(420 * units.g)
+    label compression_height(28.00 * units.mm)
+	label piston_mass(290 * units.g)
+	label piston_dome(-8.5 * units.cc) // for 8.71:1 CR
+	label deck_height(236.0 * units.mm)
+    label crank_mass(12.5 * units.kg)
+    label flywheel_mass(2.1 * units.lb)
+    label flywheel_radius(2.0 * units.inch)
+
+label crank_moment(
+        disk_moment_of_inertia(mass: crank_mass, radius: stroke / 2)
+    )
+    label flywheel_moment(
+        disk_moment_of_inertia(mass: flywheel_mass, radius: flywheel_radius)
+    )
+    label other_moment( // Moment from cams, pulleys, etc [estimated]
+        disk_moment_of_inertia(mass: 17.5 * units.kg, radius: 12.0 * units.cm)
+    )
+
+    crankshaft c0(
+        throw: stroke / 2,
+        flywheel_mass: flywheel_mass,
+        mass: crank_mass,
+        friction_torque: 2.0 * units.lb_ft,
+        moment_of_inertia:
+            crank_moment + flywheel_moment + other_moment,
+        position_x: 0.0,
+        position_y: 0.0,
+        tdc: 135.0 * units.deg // 45 degrees CCW from vertical
+    )
+
+    rod_journal rj0(angle:  0  * units.deg)
+    rod_journal rj1(angle: 180 * units.deg)
+    rod_journal rj2(angle:  0  * units.deg)
+    rod_journal rj3(angle: 180 * units.deg)
+
+    c0
+        .add_rod_journal(rj0)
+        .add_rod_journal(rj1)
+        .add_rod_journal(rj2)
+        .add_rod_journal(rj3)
+
+
+    piston_parameters piston_params(
+        mass: piston_mass,
+        //blowby: 0,
+        compression_height: compression_height,
+        wrist_pin_position: 0 * units.mm,
+        displacement: piston_dome
+    )
+
+    connecting_rod_parameters cr_params(
+        mass: rod_mass,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: rod_mass,
+            length: rod_length
+        ),
+        center_of_mass: 0.0,
+        length: rod_length
+    )
+
+    cylinder_bank_parameters bank_params(
+        bore: bore,
+        deck_height: deck_height
+    )
+
+intake intake(
+        plenum_volume: 4.5 * units.L,
+        plenum_cross_section_area: 120.0 * units.cm2,
+        intake_flow_rate: k_carb(1850), // actual spec: 735cfm
+        idle_flow_rate: k_carb(0.015),
+        idle_throttle_plate_position: 0.998,
+        throttle_gamma: 1.0,
+        runner_flow_rate: k_carb(950.0),
+        runner_length: 3.5 * units.inch,
+        velocity_decay: 0.2
+    )
+	
+	label exhaust_radius((3.5 * units.inch)/2)
+
+    exhaust_system_parameters es_params(
+        outlet_flow_rate: k_carb(2400.0),
+        primary_tube_length: 12.0 * units.inch,
+        primary_flow_rate: k_carb(650.0),
+        velocity_decay: 0.8, //0.5
+		collector_cross_section_area: circle_area(exhaust_radius) * 2,
+		length: 2200 * units.mm,
+		volume: 2200 * units.mm * circle_area(exhaust_radius) * 2
+    )
+
+    exhaust_system exhaust0(es_params, audio_volume: 10.05, impulse_response: ir_lib.smooth_34)
+    exhaust_system exhaust1(es_params, audio_volume: 10.05, impulse_response: ir_lib.smooth_34)
+	
+	label pipe_length_1(450.0 * units.mm)
+	label pipe_length_2(425.0 * units.mm)
+	label pipe_length_3(400.0 * units.mm)
+	label pipe_length_4(375.0 * units.mm)
+	
+    cylinder_bank b0(bank_params, angle: 42.5 * units.deg) // L (first)
+    b0
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj0,
+            ignition_wire: wires.wire1,
+            intake: intake,
+            exhaust_system: exhaust0,
+			primary_length: pipe_length_1,  
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj1,
+            ignition_wire: wires.wire2,
+            intake: intake,
+            exhaust_system: exhaust0,
+			primary_length: pipe_length_2,  
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj2,
+            ignition_wire: wires.wire3,
+            intake: intake,
+            exhaust_system: exhaust0,
+			primary_length: pipe_length_3,  
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj3,
+            ignition_wire: wires.wire4,
+            intake: intake,
+            exhaust_system: exhaust0,
+			primary_length: pipe_length_4,  
+			sound_attenuation: 0.01
+        )
+
+    cylinder_bank b1(bank_params, angle: -42.5 * units.deg) // R (second)
+    b1
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj0,
+            ignition_wire: wires.wire5,
+            intake: intake,
+            exhaust_system: exhaust1,
+			primary_length: pipe_length_1,
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj1,
+            ignition_wire: wires.wire6,
+            intake: intake,
+            exhaust_system: exhaust1,
+			primary_length: pipe_length_2,
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj2,
+            ignition_wire: wires.wire7,
+            intake: intake,
+            exhaust_system: exhaust1,
+			primary_length: pipe_length_3,
+			sound_attenuation: 0.01
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj3,
+            ignition_wire: wires.wire8,
+            intake: intake,
+            exhaust_system: exhaust1,
+			primary_length: pipe_length_4,
+			sound_attenuation: 0.01
+        )
+
+    engine
+        .add_cylinder_bank(b0)
+        .add_cylinder_bank(b1)
+
+    engine.add_crankshaft(c0)
+
+    koenigseggHV8_camshaft_builder camshaft(
+	    in_lobe_profile: koenigseggHV8_cam_lobe_profile_int(),
+		ex_lobe_profile: koenigseggHV8_cam_lobe_profile_exh()
+	)
+
+    b0.set_cylinder_head (
+        koenigseggHV8_cam_head(
+            intake_camshaft: camshaft.intake_cam_0,
+            exhaust_camshaft: camshaft.exhaust_cam_0,
+			flip_display: true
+        )
+    )
+    b1.set_cylinder_head (
+        koenigseggHV8_cam_head(
+            intake_camshaft: camshaft.intake_cam_1,
+            exhaust_camshaft: camshaft.exhaust_cam_1,
+            flip_display: false
+        )
+    )
+
+function timing_curve_gross(1000 * units.rpm)
+    timing_curve_gross
+        .add_sample(0000 * units.rpm, 13 * units.deg)
+        .add_sample(1000 * units.rpm, 18 * units.deg)
+        .add_sample(2000 * units.rpm, 25 * units.deg)
+        .add_sample(3000 * units.rpm, 27 * units.deg)
+        .add_sample(4000 * units.rpm, 32 * units.deg)
+        .add_sample(5000 * units.rpm, 34 * units.deg)
+        .add_sample(6000 * units.rpm, 36 * units.deg)
+        .add_sample(7000 * units.rpm, 37 * units.deg)
+        .add_sample(8000 * units.rpm, 37 * units.deg)
+        .add_sample(9000 * units.rpm, 35 * units.deg)
+
+	// net HP not far off from gross, reportedly
+    function timing_curve_net(1000 * units.rpm)
+    timing_curve_net
+        .add_sample(0000 * units.rpm, 11 * units.deg)
+        .add_sample(1000 * units.rpm, 17 * units.deg)
+        .add_sample(2000 * units.rpm, 24 * units.deg)
+        .add_sample(3000 * units.rpm, 27 * units.deg)
+        .add_sample(4000 * units.rpm, 30 * units.deg)
+        .add_sample(5000 * units.rpm, 32 * units.deg)
+        .add_sample(6000 * units.rpm, 34 * units.deg)
+        .add_sample(7000 * units.rpm, 35 * units.deg)
+        .add_sample(8000 * units.rpm, 35 * units.deg)
+        .add_sample(9000 * units.rpm, 33 * units.deg)
+		
+    engine.add_ignition_module(
+        koenigseggHV8_distributor(
+            wires: wires,
+            timing_curve: timing_curve_net
+        )
+    )
+}
+
+// 2025 Koenigsegg CC850
+public node koenigseggCC850 {
+    alias output __out:
+        vehicle(
+            mass: 1385 * units.kg,
+            drag_coefficient: 0.34,
+            cross_sectional_area: 2.28 * (units.m * units.m),
+            diff_ratio: 2.47,
+            tire_radius: 377.3 * units.mm, // 325/30ZR21
+            rolling_resistance: 410 * units.N,
+			max_brake_force: 8500 * units.N
+        );
+}
+
+public node Koenigsegg_ESS {
+    alias output __out:
+        transmission(
+            max_clutch_torque: 1100 * units.lb_ft
+        )
+        .add_gear(4.551)
+        .add_gear(3.125)
+        .add_gear(2.324)
+        .add_gear(1.853)
+        .add_gear(1.482)
+        .add_gear(1.151)
+        .add_gear(0.923)
+        .add_gear(0.742)
+        .add_gear(0.584);
+}
+
+public node main {
+    set_engine(koenigseggHV8_())
+    set_vehicle(koenigseggCC850())
+    set_transmission(Koenigsegg_ESS())
+}
+
+main()

@@ -39,6 +39,7 @@ namespace {
         std::string out;
         std::string esPath;
         std::vector<double> rpms;
+        std::vector<double> thrs;   // 油门档位（踏板 0–1）；不给 = 全油门 + 松油门
         double secs = 3.0;
         double settle = 1.5;
         double benchSecs = 5.0;
@@ -203,8 +204,9 @@ namespace {
         // 调试：QK_TRACE=1 时每 0.25 秒打一行状态
         int traceN = 0;
         void trace(const char *tag) {
-            static const bool on = std::getenv("QK_TRACE") != nullptr;
-            if (!on || (traceN++ % 15) != 0) return;
+            static const char *env = std::getenv("QK_TRACE");
+            static const int every = env != nullptr && std::atoi(env) > 1 ? std::atoi(env) : 15;   // QK_TRACE=N：每 N 帧一行
+            if (env == nullptr || (traceN++ % every) != 0) return;
             std::printf("[%s] t=%.2f rpm=%.0f thr=%.2f map=%.1f kPa dyno=%.0f Nm\n", tag, traceN / 60.0,
                 rpm(), engine->getThrottle(), engine->getManifoldPressure() / 1000.0, sim->getFilteredDynoTorque());
         }
@@ -264,21 +266,24 @@ namespace {
 
         std::string csvPath = o.out + "/layers.csv";
         std::ofstream csv(csvPath);
-        csv << "file,set,target_rpm,mean_rpm,rpm_jitter,rms_db,samples\n";
+        csv << "file,set,throttle,target_rpm,mean_rpm,rpm_jitter,rms_db,samples,torque_nm\n";
+        const bool custom = !o.thrs.empty();
+        const std::vector<double> thrs = custom ? o.thrs : std::vector<double>{ 1.0, 0.0 };
 
         for (double target : rpms) {
-            for (int set = 0; set < 2; ++set) {
-                const double throttle = set == 0 ? 1.0 : 0.0;
+            for (int set = 0; set < (int)thrs.size(); ++set) {
+                const double throttle = thrs[set];
                 rig.setDyno(target);
                 rig.setThrottle(throttle);
                 for (int i = 0; i < (int)std::round(o.settle * 60); ++i) rig.frame(nullptr);
 
                 std::vector<float> audio;
-                double sum = 0, sum2 = 0;
+                double sum = 0, sum2 = 0, torque = 0;
                 const int frames = (int)std::round(o.secs * 60);
                 for (int i = 0; i < frames; ++i) {
                     rig.frame(&audio);
                     const double r = rig.rpm();
+                    torque += rig.sim->getFilteredDynoTorque();
                     sum += r;
                     sum2 += r * r;
                 }
@@ -286,10 +291,11 @@ namespace {
                 const double jitter = std::sqrt(std::max(0.0, sum2 / frames - mean * mean));
 
                 char name[64];
-                std::snprintf(name, sizeof(name), "%s_%d.wav", set == 0 ? "on" : "off", (int)target);
+                if (custom) std::snprintf(name, sizeof(name), "t%03d_%d.wav", (int)std::lround(throttle * 100), (int)target);
+                else std::snprintf(name, sizeof(name), "%s_%d.wav", set == 0 ? "on" : "off", (int)target);
                 qk::writeWavFloat(o.out + "/" + name, audio, 44100);
-                csv << name << "," << set << "," << target << "," << mean << "," << jitter << ","
-                    << rmsDb(audio) << "," << audio.size() << "\n";
+                csv << name << "," << set << "," << throttle << "," << target << "," << mean << "," << jitter << ","
+                    << rmsDb(audio) << "," << audio.size() << "," << torque / frames << "\n";
                 std::printf("%-14s 目标 %5.0f rpm  实际 %7.1f ± %5.1f  响度 %6.1f dB\n",
                     name, target, mean, jitter, rmsDb(audio));
                 std::fflush(stdout);
@@ -382,6 +388,7 @@ int main(int argc, char **argv) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--rpm") o.rpms = parseList(next());
+        else if (a == "--thr") o.thrs = parseList(next());
         else if (a == "--secs") o.secs = std::atof(next().c_str());
         else if (a == "--settle") o.settle = std::atof(next().c_str());
         else if (a == "--es") o.esPath = next();

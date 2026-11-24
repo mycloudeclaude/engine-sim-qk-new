@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""一条命令把一台引擎从脚本录成晴空声浪素材（规则见仓库根目录 AGENTS.md，必须遵守）。
+
+    python3 tools/es-record/record_preset.py presets/emira [--es-record build/tools/es-record/es-record] [--jobs 2]
+
+读 presets/<id>/record.json，输出到 out/<id>/：
+  t<油门>_<转速>.flac   各档油门、各转速的循环分层（测功机定转速）
+  idle.flac            自己转的怠速循环（不是测功机拖着）
+  start.flac           起动（起动机 → 着车 → 怠速）
+  limiter.flac         顶到限速器的循环（空挡全油门）
+  layers.csv / layers.json   每段的实际转速、扭矩（扭矩给互动模式的整车模型用）
+  engine.lua           给场景包用的描述（晴空仪表盘包的 engine/<id>/engine.lua）
+全部：--leveler（图形版的自动音量）、44.1 kHz、16 位 FLAC，和图形版输出一致。
+"""
+import argparse
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from scipy.io import wavfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+
+def q16(y):
+    # 图形版：lround 后限幅到 int16
+    return np.clip(np.round(np.asarray(y, np.float64) * 32768.0), -32768, 32767).astype(np.int16)
+
+
+def write_flac(path, y, sr=44100):
+    tmp = path + ".tmp.wav"
+    wavfile.write(tmp, sr, q16(y))
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", tmp, "-c:a", "flac", "-compression_level", "8", path], check=True)
+    os.remove(tmp)
+
+
+def loop_cut(x, sr, t0, t1, fade=0.05):
+    a, b = int(t0 * sr), int(t1 * sr)
+    seg = x[a:b].astype(np.float64).copy()
+    tail = x[b:b + int(fade * sr)].astype(np.float64)
+    w = np.sin(np.linspace(0, np.pi / 2, len(tail))) ** 2
+    seg[:len(tail)] = seg[:len(tail)] * w + tail * (1 - w)
+    return seg
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("preset")
+    ap.add_argument("--es-record", default=os.path.join(ROOT, "build", "tools", "es-record", "es-record"))
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args()
+
+    cfg = json.load(open(os.path.join(a.preset, "record.json"), encoding="utf-8"))
+    pid = cfg["id"]
+    out = a.out or os.path.join(ROOT, "out", pid)
+    os.makedirs(out, exist_ok=True)
+    script = os.path.abspath(os.path.join(a.preset, cfg["script"]))
+    es = os.path.join(ROOT, "es") + "/"
+    work = tempfile.mkdtemp(prefix="esrec_")
+    run = lambda *args: subprocess.run([a.es_record, script, *args, "--leveler", "--es", es], check=True, cwd=work,
+                                       stdout=subprocess.PIPE, text=True).stdout
+
+    # 转速点：from 开始每次乘 ratio，最后一点是 to
+    r, rpms = cfg["rpm"]["from"], []
+    while r < cfg["rpm"]["to"] * 0.97:
+        rpms.append(int(round(r / 10) * 10))
+        r *= cfg["rpm"]["ratio"]
+    rpms.append(cfg["rpm"]["to"])
+    thr = ",".join(str(t) for t in cfg["throttle"])
+    chunks = [rpms[i::a.jobs] for i in range(a.jobs)]
+    print(f"{pid}：{len(rpms)} 个转速 × {len(cfg['throttle'])} 档油门，{a.jobs} 路并行")
+
+    def layer_job(i):
+        d = os.path.join(work, f"raw{i}")
+        os.makedirs(d, exist_ok=True)
+        run("layers", d, "--rpm", ",".join(map(str, chunks[i])), "--thr", thr,
+            "--secs", str(cfg["secs"]), "--settle", str(cfg["settle"]))
+        return d
+
+    idle = cfg["idle"]
+    lim = cfg["limiter"]
+
+    def extras_job():
+        run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0")
+        run("free", os.path.join(work, "limiter.wav"), "1.0", "1.0", str(lim["run"]), "0")
+
+    with ThreadPoolExecutor(a.jobs + 1) as ex:
+        futs = [ex.submit(layer_job, i) for i in range(a.jobs)] + [ex.submit(extras_job)]
+        dirs = [f.result() for f in futs[:-1]]
+        futs[-1].result()
+
+    # 合并录音，剪循环（make_loops.py --gui：不改采样率、不改增益、16 位 FLAC）
+    allraw = os.path.join(work, "all")
+    os.makedirs(allraw)
+    rows = []
+    for d in dirs:
+        rd = list(csv.DictReader(open(os.path.join(d, "layers.csv"))))
+        rows += rd
+        for r_ in rd:
+            shutil.copy(os.path.join(d, r_["file"]), allraw)
+    with open(os.path.join(allraw, "layers.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    shutil.copy(os.path.join(allraw, "layers.csv"), os.path.join(out, "layers.csv"))
+    subprocess.run([sys.executable, os.path.join(HERE, "make_loops.py"), allraw, out, "--gui", "--secs", str(cfg["loop_secs"])], check=True)
+
+    sr, x = wavfile.read(os.path.join(work, "start_idle.wav"))
+    st = x[:int(idle["start_secs"] * sr)].astype(np.float64).copy()
+    n = int(0.08 * sr)
+    st[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    write_flac(os.path.join(out, "start.flac"), st, sr)
+    L = round(idle["loop_cycles"] * 120 / idle["rpm"] * sr) / sr
+    write_flac(os.path.join(out, "idle.flac"), loop_cut(x, sr, idle["loop_from"], idle["loop_from"] + L), sr)
+    sr, y = wavfile.read(os.path.join(work, "limiter.wav"))
+    write_flac(os.path.join(out, "limiter.flac"), loop_cut(y, sr, lim["from"], lim["from"] + lim["secs"]), sr)
+
+    # engine.lua（给场景包）
+    meta = json.load(open(os.path.join(out, "layers.json")))
+    levels = cfg["throttle"]
+    tq = {}
+    for r_ in rows:
+        tq.setdefault(float(r_["throttle"]), []).append((float(r_["mean_rpm"]), round(float(r_["torque_nm"]), 1)))
+    c = cfg["car"]
+    lua = [f'-- {cfg["name"]} · engine-sim 录音，和图形版一致（自动音量开、44.1 kHz、16 位 FLAC）',
+           f'-- 自动生成：engine-sim-qk/tools/es-record/record_preset.py presets/{pid}（不要手改，改 record.json 重录）',
+           'return {',
+           f'  id = "{pid}", name = "{cfg["name"]}",',
+           f'  idle = {idle["rpm"]}, idleThrottle = {idle["throttle"]}, limiter = {cfg["rpm"]["to"]}, limiterCut = {lim["cut"]}, redline = {cfg["rpm"]["to"]},',
+           f'  inertia = {cfg["inertia"]},',
+           '  levels = {' + ", ".join(str(v) for v in levels) + '},',
+           '  pedalMap = {' + ", ".join("{%s, %s, %s}" % tuple(p) for p in cfg["pedal_map"]) + '},',
+           '  layers = {']
+    for m in meta["layers"]:
+        lua.append('    {file = "%s", rpm = %d, level = %d},' % (m["file"], round(m["rpm"]), levels.index(m["throttle"]) + 1))
+    lua += ['  },',
+            f'  idleLoop = "idle.flac", start = "start.flac", startIdleAt = {idle["start_idle_at"]}, limiterLoop = "limiter.flac",',
+            '  torque = {']
+    for k in levels:
+        lua.append('    {' + ", ".join("{%d, %s}" % (r_, t_) for r_, t_ in sorted(tq[float(k)])) + '},')
+    lua += ['  },',
+            '  car = {mass = %s, gears = {%s}, final = %s, tireR = %s, cd = %s, area = %s, roll = %s, shift = %s, grip = %s},'
+            % (c["mass"], ", ".join(map(str, c["gears"])), c["final"], c["tireR"], c["cd"], c["area"], c["roll"], c["shift"], c["grip"]),
+            '}']
+    open(os.path.join(out, "engine.lua"), "w", encoding="utf-8").write("\n".join(lua) + "\n")
+    shutil.rmtree(work)
+    print("写好了：", out)
+
+
+if __name__ == "__main__":
+    main()
