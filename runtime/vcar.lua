@@ -27,6 +27,9 @@ function V.new(def)
     self.sens = 1
     self.stopMode = "mute"   -- 停车：mute 静音 / idle 怠速
     self.brakeMode = "lift"  -- 刹车、动能回收：lift 松油门的声音 / quiet 渐渐安静
+    self.shiftMode = "sport" -- 开车时轻油门的换挡：sport 转速高一点（巡航约在 怠速 + 25%–45% 转速范围）/ eco 早升挡（原来的）
+    self.coastMode = "cruise"-- 轻微减速（> -0.08 g）：cruise 按巡航的油门 / overrun 拖转（原来的，发动机没在烧，声音像「嚓嚓」的摩擦）
+    self.aS = 0
     return self
 end
 
@@ -41,13 +44,15 @@ function V:roadForce(v)
 end
 
 -- 自动换挡：油门越大，升挡越晚（全油门顶到限速器前一点）；转速太低降挡；深踩时能降就降（kickdown）
-function V:autoShift(dt)
+function V:autoShift(dt, driving)
     local c, d = self.car, self.def
     self.hold = self.hold - dt
     if self.gear < 1 or self.shiftT > 0 or self.hold > 0 then return end
     local p = self.pedalIn
     local span = d.limiter - d.idle
-    local low = d.idle + 0.3 * span                     -- 轻油门升挡转速（Emira 约 2600）
+    local sport = driving and self.shiftMode == "sport"
+    local low = d.idle + (sport and 0.45 or 0.3) * span  -- 轻油门升挡转速（Emira：运动 约 3500，经济 约 2600）
+    local floor = sport and d.idle + 0.25 * span or d.idle * 1.6   -- 低于这个转速降挡（运动：巡航不掉到低转的闷、抖区）
     local upAt = low + (d.limiter * 0.96 - low) * clamp((p - 0.1) / 0.5, 0, 1) ^ 1.2
     local r = self:wheelRpm(self.v, self.gear)
     -- 深踩超过 0.3 秒才算 kickdown（避免刚升挡、油门估算一跳就又降回去）
@@ -57,7 +62,7 @@ function V:autoShift(dt)
     elseif self.gear > 1 then
         local lower = self:wheelRpm(self.v, self.gear - 1)
         local want = p > 0.35 and r < d.idle + 0.17 * span + 0.42 * span * (p - 0.35) and lower < upAt * 0.85
-        if r < d.idle * 1.6 or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
+        if (r < floor and lower < upAt * 0.95) or r < d.idle * 1.6 or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
             self:shift(self.gear - 1)
             self.deepT = 0
         end
@@ -204,8 +209,12 @@ function V:stepDrive(dt, v, accG)
     if self.gear == 0 then self.gear = 1 end
 
     -- 需要的驱动力 = 质量 × 加速度 × 灵敏度 + 风阻滚阻 → 需要的发动机扭矩 → 反查扭矩表得到油门
-    self:autoShift(dt)
+    self:autoShift(dt, true)
     local rpm = self:engineRpmInGear(dt)
+    -- 轻微减速（滑行、跟车微调，0.3 秒平均 > -0.08 g）：按巡航算油门，不掉到拖转那档
+    local accRaw = accG
+    self.aS = self.aS + (accG - self.aS) * math.min(1, dt / 0.3)
+    if self.coastMode == "cruise" and accG < 0 and self.aS > -0.08 then accG = 0 end
     local Freq = c.mass * accG * G * self.sens + (v > 0.5 and self:roadForce(v) or 0)
     local Treq = Freq * c.tireR / (c.gears[self.gear] * c.final * 0.9)
     local p = 0
@@ -224,7 +233,7 @@ function V:stepDrive(dt, v, accG)
         self.rpm = self.rpm + (rpm - self.rpm) * math.min(1, dt / 0.05)
     end
     liftCheck(self, dt)
-    local braking = accG < -0.12
+    local braking = accRaw < -0.12
     if braking and self.brakeMode == "quiet" then
         self.mode = "off"
     else
