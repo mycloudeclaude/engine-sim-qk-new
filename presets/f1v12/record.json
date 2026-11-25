@@ -124,5 +124,7 @@
     "roll": 200.0,
     "shift": 0.05,
     "grip": 1.4
-  }
+  },
+  "cylinders": 12,
+  "layout": "mid"
 }

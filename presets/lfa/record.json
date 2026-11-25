@@ -123,5 +123,7 @@
     "roll": 200.0,
     "shift": 0.15,
     "grip": 0.75
-  }
+  },
+  "cylinders": 10,
+  "layout": "front"
 }

@@ -34,6 +34,17 @@ def q16(y):
     return np.clip(np.round(np.asarray(y, np.float64) * 32768.0), -32768, 32767).astype(np.int16)
 
 
+def cruise_rpm(idle, lim, cfg):
+    # 舒服的巡航转速下限（vcar 按车速自动换挡时，轻油门不低于它）：
+    # 发火频率 ≥ 110 Hz（低于这个，每一下爆发听得出来，像怠速的「突突、嚓嚓」）、≥ 怠速 + 20% 转速范围、≥ 怠速 × 1.6；
+    # 但不超过 怠速 + 30% 转速范围（4 缸不至于巡航就高转）。record.json 写了 cruise_rpm 就用它。
+    if cfg.get("cruise_rpm"):
+        return int(cfg["cruise_rpm"])
+    span = lim - idle
+    r = max(110 * 120 / cfg.get("cylinders", 6), idle + 0.2 * span, idle * 1.6)
+    return int(round(min(r, idle + 0.3 * span) / 10) * 10)
+
+
 def write_flac(path, y, sr=44100):
     tmp = path + ".tmp.wav"
     wavfile.write(tmp, sr, q16(y))
@@ -191,6 +202,7 @@ def main():
     lua += ['  },',
             '  car = {mass = %s, gears = {%s}, final = %s, tireR = %s, cd = %s, area = %s, roll = %s, shift = %s, grip = %s},'
             % (c["mass"], ", ".join(map(str, c["gears"])), c["final"], c["tireR"], c["cd"], c["area"], c["roll"], c["shift"], c["grip"]),
+            '  cruise = %d, layout = "%s",   -- 舒服的巡航转速下限（不发抖）；发动机位置（声场用）' % (cruise_rpm(idle["rpm"], cfg["rpm"]["to"], cfg), cfg.get("layout", "front")),
             '  -- 测出来的：怠速 %d 转（怠速油门 %s），转动惯量 %s' % (idle["rpm"], idle["throttle"], inertia),
             '}']
     open(os.path.join(out, "engine.lua"), "w", encoding="utf-8").write("\n".join(lua) + "\n")

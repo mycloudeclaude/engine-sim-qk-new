@@ -128,5 +128,7 @@
     "roll": 410.0,
     "shift": 0.1,
     "grip": 0.75
-  }
+  },
+  "cylinders": 8,
+  "layout": "mid"
 }

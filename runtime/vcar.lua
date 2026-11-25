@@ -12,7 +12,7 @@ local function clamp(x, a, b) return x < a and a or (x > b and b or x) end
 function V.new(def)
     local self = setmetatable({}, V)
     self.def = def
-    self.car = def.car
+    self.car = V.virtualCar(def)
     self.rpm = def.idle
     self.gear = 0            -- 0 = 空挡（停着）
     self.pedal = 0           -- 发动机实际的油门（换挡断油时是 0）
@@ -27,11 +27,36 @@ function V.new(def)
     self.sens = 1
     self.stopMode = "mute"   -- 停车：mute 静音 / idle 怠速
     self.brakeMode = "lift"  -- 刹车、动能回收：lift 松油门的声音 / quiet 渐渐安静
-    self.shiftMode = "sport" -- 开车时轻油门的换挡：sport 转速高一点（巡航约在 怠速 + 25%–45% 转速范围）/ eco 早升挡（原来的）
+    self.shiftMode = "comfort" -- 换挡风格：comfort 舒适（巡航在不发抖的最低转速上）/ sport 运动（高 25%）/ track 赛道（高 60%）
     self.coastMode = "cruise"-- 轻微减速（> -0.08 g）：cruise 按巡航的油门 / overrun 拖转（原来的，发动机没在烧，声音像「嚓嚓」的摩擦）
     self.aS = 0
     return self
 end
+
+-- 虚拟 8 速自动挡（不用脚本里的齿比：有的是赛车齿比，70 码还在 1 挡）。
+-- 只看车速：轻油门时每个挡位管一段车速，转速落在「舒服的巡航转速」F 到 F × Q 之间
+-- （F = engine.lua 的 cruise：声音不发抖的最低转速）。1→2 挡 18 码，之后每挡车速 × Q：18 24 33 44 60 81 109 码。
+-- 同一个车速永远是同一个挡位（和真的自动挡一样）；油门越深升挡越晚。换挡风格只改换挡点，素材不变。
+V.Q = 1.35
+V.N = 8
+V.UP1 = 18          -- 轻油门 1→2 挡的车速（km/h）
+function V.virtualCar(def)
+    local c0 = def.car
+    local car = {}
+    for k, v in pairs(c0) do car[k] = v end
+    local span = def.limiter - def.idle
+    local F = def.cruise or math.max(def.idle * 1.6, def.idle + 0.2 * span)
+    local K1 = F * V.Q / V.UP1                                   -- 1 挡：每 km/h 多少转
+    car.gears, car.final = {}, 1
+    for g = 1, V.N do
+        local K = K1 / V.Q ^ (g - 1)
+        car.gears[g] = K * 3.6 * c0.tireR * 2 * math.pi / 60   -- 总传动比（含主减速比）
+    end
+    car.cruise = F
+    return car
+end
+
+local STYLE = {comfort = 1, sport = 1.25, track = 1.6}
 
 function V:wheelRpm(v, g)
     local c = self.car
@@ -43,26 +68,25 @@ function V:roadForce(v)
     return c.roll + 0.5 * 1.2 * c.cd * c.area * v * v
 end
 
--- 自动换挡：油门越大，升挡越晚（全油门顶到限速器前一点）；转速太低降挡；深踩时能降就降（kickdown）
-function V:autoShift(dt, driving)
+-- 自动换挡（按车速，像自动挡）：轻油门在 F..F×Q 之间换（F 随换挡风格放大）；油门越深升挡越晚（全油门顶到限速器前一点）；
+-- 转速掉到 F 以下且低一挡不会超过升挡点就降挡；中等油门要加速时降一挡；深踩 0.3 秒 kickdown
+function V:autoShift(dt)
     local c, d = self.car, self.def
     self.hold = self.hold - dt
     if self.gear < 1 or self.shiftT > 0 or self.hold > 0 then return end
     local p = self.pedalIn
-    local span = d.limiter - d.idle
-    local sport = driving and self.shiftMode == "sport"
-    local low = d.idle + (sport and 0.45 or 0.3) * span  -- 轻油门升挡转速（Emira：运动 约 3500，经济 约 2600）
-    local floor = sport and d.idle + 0.25 * span or d.idle * 1.6   -- 低于这个转速降挡（运动：巡航不掉到低转的闷、抖区）
-    local upAt = low + (d.limiter * 0.96 - low) * clamp((p - 0.1) / 0.5, 0, 1) ^ 1.2
+    local F = c.cruise * (STYLE[self.shiftMode] or 1)
+    F = math.min(F, (d.limiter * 0.75) / V.Q)
+    local U = F * V.Q
+    local upAt = U + (d.limiter * 0.96 - U) * clamp((p - 0.15) / 0.5, 0, 1) ^ 1.2
     local r = self:wheelRpm(self.v, self.gear)
-    -- 深踩超过 0.3 秒才算 kickdown（避免刚升挡、油门估算一跳就又降回去）
     if p > 0.9 then self.deepT = (self.deepT or 0) + dt else self.deepT = 0 end
     if self.gear < #c.gears and r > upAt then
         self:shift(self.gear + 1)
     elseif self.gear > 1 then
         local lower = self:wheelRpm(self.v, self.gear - 1)
-        local want = p > 0.35 and r < d.idle + 0.17 * span + 0.42 * span * (p - 0.35) and lower < upAt * 0.85
-        if (r < floor and lower < upAt * 0.95) or r < d.idle * 1.6 or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
+        local want = p > 0.35 and r < F + (d.limiter * 0.6 - F) * (p - 0.35) / 0.65 and lower < upAt * 0.85
+        if (r < F * 0.9 and lower < upAt * 0.95) or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
             self:shift(self.gear - 1)
             self.deepT = 0
         end
@@ -209,7 +233,7 @@ function V:stepDrive(dt, v, accG)
     if self.gear == 0 then self.gear = 1 end
 
     -- 需要的驱动力 = 质量 × 加速度 × 灵敏度 + 风阻滚阻 → 需要的发动机扭矩 → 反查扭矩表得到油门
-    self:autoShift(dt, true)
+    self:autoShift(dt)
     local rpm = self:engineRpmInGear(dt)
     -- 轻微减速（滑行、跟车微调，0.3 秒平均 > -0.08 g）：按巡航算油门，不掉到拖转那档
     local accRaw = accG
