@@ -26,6 +26,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
+#include <unistd.h>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -46,6 +48,7 @@ namespace {
         double freq = 0;
         double gain = 1.0;
         bool leveler = false;
+        bool cold = false;      // --cold：不预先起动（free 模式录起动声用：从静止开始按起动机）
     };
 
     std::vector<double> parseList(const std::string &s) {
@@ -77,13 +80,36 @@ namespace {
         double stepAcc = 0;
         double gain = 1.0;
         bool leveler = false;
+        bool usedDynoStart = false;
         std::vector<float> tmp;
 
         bool load(const Options &o) {
             es_script::Compiler compiler;
             compiler.initialize();
             if (!o.esPath.empty()) compiler.addSearchPath(o.esPath);
-            const bool ok = compiler.compile(o.script.c_str());
+            // Windows 上存的脚本是 CRLF 换行；Linux 上脚本解析器不认 \r（图形版在 Windows 上读文件时会自动换掉）。
+            // 有 \r 就在同一个目录写一份只有 LF 的副本去编译（相对 import 照样能找到）
+            std::string script = o.script;
+            std::string lfCopy;
+            {
+                std::ifstream in(o.script, std::ios::binary);
+                std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                if (text.find('\r') != std::string::npos) {
+                    std::string t;
+                    t.reserve(text.size());
+                    for (char c : text) if (c != '\r') t.push_back(c);
+                    const size_t slash = o.script.find_last_of("/\\");
+                    const std::string dir = slash == std::string::npos ? "" : o.script.substr(0, slash + 1);
+                    const std::string base = slash == std::string::npos ? o.script : o.script.substr(slash + 1);
+                    // 进程号进文件名：几路并行录同一台时不会互相删掉对方的副本
+                    lfCopy = dir + ".qk_lf_" + std::to_string((long long)getpid()) + "_" + base;
+                    std::ofstream out(lfCopy, std::ios::binary);
+                    out << t;
+                    script = lfCopy;
+                }
+            }
+            const bool ok = compiler.compile(script.c_str());
+            if (!lfCopy.empty()) std::remove(lfCopy.c_str());
             if (!ok) {
                 std::ifstream log("error_log.log");
                 std::cerr << "脚本编译失败：" << o.script << "\n" << log.rdbuf() << "\n";
@@ -163,9 +189,27 @@ namespace {
             // 先用起动机按正方向带起来再上测功机：测功机只看当前转向，
             // 车停着（转速 0）时直接定转速会把发动机往反方向拖（进气歧管被打成几个大气压）。
             setThrottle(0.0);
+            if (o.cold) return true;
             sim->m_starterMotor.m_enabled = true;
-            for (int i = 0; i < 60 * 4 && rpm() < 400; ++i) frame(nullptr);
+            const double crankSecs = std::getenv("QK_CRANK_SECS") ? std::atof(std::getenv("QK_CRANK_SECS")) : 4.0;
+            for (int i = 0; i < (int)(60 * crankSecs) && rpm() < 400; ++i) {
+                frame(nullptr);
+                trace("crank");
+            }
             sim->m_starterMotor.m_enabled = false;
+            if (rpm() < 400) {
+                // 起动机扭矩太小、卡在压缩上（有的社区脚本是这样，例如 G63 V12）：
+                // 和图形版里按 D 用测功机把发动机带起来一样——先让起动机转出正方向，再上测功机拉到怠速以上，然后松开
+                std::cerr << "起动机带不起来（" << rpm() << " 转），改用测功机带\n";
+                usedDynoStart = true;
+                sim->m_starterMotor.m_enabled = true;
+                for (int i = 0; i < 60 * 4 && fwdRpm() < 5; ++i) frame(nullptr);
+                setDyno(800);
+                for (int i = 0; i < 90; ++i) { frame(nullptr); trace("dyno-start"); }
+                setDyno(0);
+                sim->m_starterMotor.m_enabled = false;
+                for (int i = 0; i < 30; ++i) { frame(nullptr); trace("dyno-start"); }
+            }
             if (rpm() < 100) {
                 std::cerr << "起动机带不起来（转速 " << rpm() << "）\n";
                 return false;
@@ -200,6 +244,8 @@ namespace {
         }
 
         double rpm() const { return engine->getRpm(); }
+        // 正转（起动机转的方向，曲轴角速度为负）
+        double fwdRpm() const { return -units::toRpm(engine->getCrankshaft(0)->m_body.v_theta); }
 
         // 调试：QK_TRACE=1 时每 0.25 秒打一行状态
         int traceN = 0;
@@ -325,9 +371,32 @@ namespace {
         Rig rig;
         if (!rig.load(o)) return 1;
         std::vector<float> audio;
-        rig.setThrottle(0.0);
-        rig.sim->m_starterMotor.m_enabled = true;   // 和图形版按住 S 一样：怠速段起动机一直带着
-        for (int i = 0; i < (int)(s1 * 60); ++i) { rig.frame(&audio); rig.trace("idle"); }
+        if (o.cold) {
+            // 从静止起动（和图形版一样：按住 S，油门放在怠速油门上），着车（> 400 转）就松开起动机；最多 s1 秒
+            rig.setThrottle(thr < 0.1 ? thr : 0.0);
+            rig.sim->m_starterMotor.m_enabled = true;
+            bool dyno = false;
+            int dynoFrames = 0, caught = 0;
+            for (int i = 0; i < (int)(s1 * 60); ++i) {
+                rig.frame(&audio);
+                rig.trace("idle");
+                caught = rig.rpm() >= 400 ? caught + 1 : 0;      // 连续 0.25 秒在 400 转以上才算着车
+                if (!dyno && i > 12 && caught >= 15) break;
+                // 起动机扭矩太小、卡在压缩上（例如 G63 V12）：趁还在正转，像图形版按 D 一样用测功机带到 800 转
+                if (!dyno && i > 18 && rig.fwdRpm() > 3 && rig.rpm() < 150) {   // 必须是正转时上测功机，反弹倒转时上会把发动机反着拖
+                    std::cerr << "起动机带不起来（" << rig.rpm() << " 转），改用测功机带\n";
+                    rig.setDyno(800);
+                    dyno = true;
+                }
+                if (dyno && ++dynoFrames >= 90) break;
+            }
+            if (dyno) rig.setDyno(0);
+        }
+        else {
+            rig.setThrottle(0.0);
+            rig.sim->m_starterMotor.m_enabled = true;   // 和图形版按住 S 一样：怠速段起动机一直带着
+            for (int i = 0; i < (int)(s1 * 60); ++i) { rig.frame(&audio); rig.trace("idle"); }
+        }
         rig.sim->m_starterMotor.m_enabled = false;
         rig.setThrottle(thr);
         for (int i = 0; i < (int)(s2 * 60); ++i) { rig.frame(&audio); rig.trace("thr"); }
@@ -395,6 +464,7 @@ int main(int argc, char **argv) {
         else if (a == "--freq") o.freq = std::atof(next().c_str());
         else if (a == "--gain") o.gain = std::atof(next().c_str());
         else if (a == "--leveler") o.leveler = true;
+        else if (a == "--cold") o.cold = true;
         else {
             usage();
             return 2;

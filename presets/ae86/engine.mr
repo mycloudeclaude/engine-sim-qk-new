@@ -1,0 +1,355 @@
+import "engine_sim.mr"
+
+units units()
+constants constants()
+impulse_response_library ir_lib()
+label cycle(2 * 360 * units.deg)
+
+private node wires { 
+    output wire1: ignition_wire();
+    output wire2: ignition_wire();
+    output wire3: ignition_wire();
+    output wire4: ignition_wire();
+}
+
+private node Accurate_4A_GzE_SC_I4_head {
+	input intake_camshaft;
+    input exhaust_camshaft;
+
+    input chamber_volume: 36 * units.cc;
+    input intake_runner_volume: 386.5238903 * units.cc;
+    input intake_runner_cross_section_area: 14.2 * units.cm2;
+
+    input exhaust_runner_volume: 52.1247 * units.cc;
+    input exhaust_runner_cross_section_area: 7.1281327821 * units.cm2;
+
+    input flow_attenuation: 1.352769;
+    input lift_scale: 1;
+    input flip_display: false;
+
+    alias output __out: head;
+
+    function intake_flow(50 * units.thou) intake_flow
+        .add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+        .add_flow_sample(50 * lift_scale, 40 * flow_attenuation)
+        .add_flow_sample(100 * lift_scale, 80 * flow_attenuation)
+        .add_flow_sample(150 * lift_scale, 125 * flow_attenuation)
+        .add_flow_sample(200 * lift_scale, 160 * flow_attenuation)
+        .add_flow_sample(250 * lift_scale, 190 * flow_attenuation)
+        .add_flow_sample(300 * lift_scale, 210 * flow_attenuation)
+        .add_flow_sample(350 * lift_scale, 225 * flow_attenuation)
+        .add_flow_sample(400 * lift_scale, 230 * flow_attenuation)
+        .add_flow_sample(450 * lift_scale, 240 * flow_attenuation)
+
+    function exhaust_flow(50 * units.thou) exhaust_flow
+        .add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+        .add_flow_sample(50 * lift_scale, 30 * flow_attenuation)
+        .add_flow_sample(100 * lift_scale, 70 * flow_attenuation)
+        .add_flow_sample(150 * lift_scale, 100 * flow_attenuation)
+        .add_flow_sample(200 * lift_scale, 125 * flow_attenuation)
+        .add_flow_sample(250 * lift_scale, 140 * flow_attenuation)
+        .add_flow_sample(300 * lift_scale, 150 * flow_attenuation)
+        .add_flow_sample(350 * lift_scale, 160 * flow_attenuation)
+        .add_flow_sample(400 * lift_scale, 165 * flow_attenuation)
+        .add_flow_sample(450 * lift_scale, 170 * flow_attenuation)
+
+    generic_cylinder_head head(
+        chamber_volume: chamber_volume,
+        intake_runner_volume: intake_runner_volume,
+        intake_runner_cross_section_area: intake_runner_cross_section_area,
+
+        exhaust_runner_volume: exhaust_runner_volume,
+        exhaust_runner_cross_section_area: exhaust_runner_cross_section_area,
+
+        intake_port_flow: intake_flow,
+        exhaust_port_flow: exhaust_flow,
+
+        valvetrain: standard_valvetrain(
+            intake_camshaft: intake_camshaft,
+            exhaust_camshaft: exhaust_camshaft
+        ),
+
+        flip_display: flip_display
+    )
+}
+
+private node Accurate_4A_GzE_SC_I4_camshaft {
+	input lobe_profile;
+    input intake_lobe_profile: lobe_profile;
+    input exhaust_lobe_profile: lobe_profile;
+    input lobe_separation: 104.3638 * units.deg;
+    input intake_lobe_center: lobe_separation;
+    input exhaust_lobe_center: lobe_separation;
+    input advance: 0 * units.deg; 
+    input base_radius: 14 * units.mm;
+
+    output intake_cam_0: _intake_cam_0;
+    output exhaust_cam_0: _exhaust_cam_0;
+
+    camshaft_parameters params (
+       advance: advance,
+       base_radius: base_radius
+    )
+
+    camshaft _intake_cam_0(params, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_0(params, lobe_profile: exhaust_lobe_profile)
+
+    label rot360(360 * units.deg)
+
+    _exhaust_cam_0
+        .add_lobe(rot360 - exhaust_lobe_center + (0 / 4.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (3 / 4.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (1 / 4.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (2 / 4.0) * cycle)
+    _intake_cam_0
+        .add_lobe(rot360 + intake_lobe_center + (0 / 4.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (3 / 4.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (1 / 4.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (2 / 4.0) * cycle)
+}
+
+public node Accurate_4A_GzE_SC_I4 {
+	alias output __out: engine;
+
+	engine engine(
+        name: "Accurate_4A_GzE_SC_I4",
+        starter_torque: 258.7123 * units.lb_ft,
+        starter_speed: 750 * units.rpm,
+        redline: 7500 * units.rpm,
+        fuel: fuel(
+            max_turbulence_effect: 5.5,
+            max_dilution_effect: 1000.0,
+            max_burning_efficiency: 1.0,
+            burning_efficiency_randomness: 0.0
+        ),
+        throttle_gamma: 2.0,
+        hf_gain: 0.00689651,
+        noise: 0.1724128,
+        jitter: 0.08620638,
+        simulation_frequency: 8000
+    )
+
+	wires wires()
+
+	label stroke(77 * units.mm)
+    label bore(81 * units.mm)
+
+    label rod_length(122.17312 * units.mm)
+    label rod_mass(542 * units.g)
+
+    label compression_height(20.5033 * units.mm)
+    label crank_mass(11.71267132 * units.kg)
+
+    label flywheel_mass(7.85323 * units.kg)
+    label flywheel_radius(130.9812 * units.mm)
+
+    label crank_moment(
+        disk_moment_of_inertia(mass: crank_mass, radius: stroke)
+    )
+ 
+    label flywheel_moment(
+        disk_moment_of_inertia(mass: flywheel_mass, radius: flywheel_radius)
+    )
+
+    label other_moment(
+        disk_moment_of_inertia(mass: 1 * units.kg, radius: 1.0 * units.cm)
+    )
+
+    crankshaft c0(
+        throw: stroke / 2,
+        flywheel_mass: flywheel_mass,
+        mass: crank_mass,
+        friction_torque: 0.9 * units.lb_ft,
+        moment_of_inertia: crank_moment + flywheel_moment + other_moment,
+        position_x: 0.0,
+        position_y: 0.0,
+        tdc: 86.5 * units.deg + 0.0 * units.deg
+    )
+
+    rod_journal rj0(angle: (0 / 4.0) * cycle)
+    rod_journal rj1(angle: (3 / 4.0) * cycle)
+    rod_journal rj2(angle: (1 / 4.0) * cycle)
+    rod_journal rj3(angle: (2 / 4.0) * cycle)
+
+    c0
+        .add_rod_journal(rj0)
+        .add_rod_journal(rj1)
+        .add_rod_journal(rj2)
+        .add_rod_journal(rj3)
+
+    piston_parameters piston_params(
+        mass: 303.8213 * units.g,
+        compression_height: compression_height,
+        wrist_pin_position: 0.0,
+        displacement: 0.0
+    )
+
+    connecting_rod_parameters cr_params(
+        mass: rod_mass,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: rod_mass,
+            length: rod_length
+        ),
+        center_of_mass: 0.0,
+        length: rod_length
+    )
+
+	intake intake(
+        plenum_volume: 1.403278 * units.L,
+        plenum_cross_section_area: 11.3281234 * units.cm2,
+        intake_flow_rate: k_carb(728.314),
+        runner_flow_rate: k_carb(584.849),
+        runner_length: 0.29134843 * units.m,
+        idle_flow_rate: k_carb(0.0),
+        idle_throttle_plate_position: 0.9995,
+        velocity_decay: 1.311863
+    )
+
+    exhaust_system_parameters es_params(
+        outlet_flow_rate: k_carb(776.3641),
+        primary_tube_length: 34.3278 * units.cm,
+        primary_flow_rate: k_carb(623.4341),
+        velocity_decay: 0.8724669,
+        volume: 1.92148 * units.L
+    )
+
+    exhaust_system exhaust0(
+        es_params,
+        audio_volume: 1.0 * 0.25,
+        impulse_response: ir_lib.minimal_muffling_03
+    )
+
+	cylinder_bank_parameters bank_params(
+        bore: bore,
+        deck_height: stroke / 2 + rod_length + compression_height - 3.936899 * units.mm
+    )
+
+    cylinder_bank b0(bank_params, angle: 0 / 2 * units.deg)
+    b0
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001696638)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj0,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire1,
+            sound_attenuation: 0.8005859
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001781212)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj1,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire2,
+            sound_attenuation: 0.7134318
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002622298)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj2,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire3,
+            sound_attenuation: 0.8917983
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002326163)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj3,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire4,
+            sound_attenuation: 1.159002
+        )
+
+    engine.add_cylinder_bank(b0)
+
+    engine.add_crankshaft(c0)
+
+	harmonic_cam_lobe intake_lobe(
+        duration_at_50_thou: 227.1019 * units.deg,
+        gamma: 1.023208,
+        lift: 374.7549 * units.thou,
+        steps: 100
+    )
+
+    harmonic_cam_lobe exhaust_lobe(
+        duration_at_50_thou: 227.1019 * units.deg,
+        gamma: 1.023208,
+        lift: 374.7549 * units.thou,
+        steps: 100
+    )
+
+    Accurate_4A_GzE_SC_I4_camshaft camshaft(
+        lobe_profile: "N/A",
+        intake_lobe_profile: intake_lobe,
+        exhaust_lobe_profile: exhaust_lobe,
+        intake_lobe_center: 105.0217591 * units.deg,
+        exhaust_lobe_center: 110.023174 * units.deg,
+        base_radius: 14 * units.mm
+    )
+
+    b0.set_cylinder_head (
+        Accurate_4A_GzE_SC_I4_head(
+            intake_camshaft: camshaft.intake_cam_0,
+            exhaust_camshaft: camshaft.exhaust_cam_0,
+            flip_display: false
+        )
+    )
+
+	function timing_curve(1000 * units.rpm)
+    timing_curve
+        .add_sample(0 * units.rpm, 10 * units.deg)
+        .add_sample(396.6267 * units.rpm, 12 * units.deg)
+        .add_sample(793.2534 * units.rpm, 20 * units.deg)
+        .add_sample(1189.88 * units.rpm, 30.02263 * units.deg)
+        .add_sample(1586.507 * units.rpm, 40.03018 * units.deg)
+
+    ignition_module ignition_module(
+        timing_curve: timing_curve,
+        rev_limit: 7500 * units.rpm,
+        limiter_duration: 0.05984912)
+    ignition_module
+        .connect_wire(wires.wire1, (0 / 4.0) * cycle)
+        .connect_wire(wires.wire3, (1 / 4.0) * cycle)
+        .connect_wire(wires.wire4, (2 / 4.0) * cycle)
+        .connect_wire(wires.wire2, (3 / 4.0) * cycle)
+
+    engine.add_ignition_module(ignition_module)
+}
+
+private node Accurate_4A_GzE_SC_I4_transmission {
+   alias output __out: transmission;
+
+    transmission transmission(
+        max_clutch_torque: 793.5617 * units.lb_ft
+    )
+
+    transmission.add_gear(2.59584872010743)
+    transmission.add_gear(1.89584872010743)
+    transmission.add_gear(1.49584872010743)
+    transmission.add_gear(1.19584872010743)
+    transmission.add_gear(0.995848720107425)
+    transmission.add_gear(0.895848720107425)
+}
+private node car {
+    alias output __out:
+        vehicle(
+            mass: 734.8494 * units.lb,
+            drag_coefficient: 0.68,
+            cross_sectional_area: (20 * units.inch) * (47 * units.inch),
+            diff_ratio: 4.8,
+            tire_radius: 18.5 * units.inch,
+            rolling_resistance: 90 * units.N
+        );
+}
+public node main {
+    run(
+        engine: Accurate_4A_GzE_SC_I4(),
+        transmission: Accurate_4A_GzE_SC_I4_transmission(),
+        vehicle: car()
+    )
+}
+
+main()

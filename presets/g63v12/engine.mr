@@ -1,0 +1,491 @@
+import "engine_sim.mr"
+
+units units()
+constants constants()
+impulse_response_library ir_lib()
+label cycle(2 * 360 * units.deg)
+
+private node wires { 
+    output wire1: ignition_wire();
+    output wire2: ignition_wire();
+    output wire3: ignition_wire();
+    output wire4: ignition_wire();
+    output wire5: ignition_wire();
+    output wire6: ignition_wire();
+    output wire7: ignition_wire();
+    output wire8: ignition_wire();
+    output wire9: ignition_wire();
+    output wire10: ignition_wire();
+    output wire11: ignition_wire();
+    output wire12: ignition_wire();
+}
+
+private node mercedes_G63_V12_head {
+	input intake_camshaft;
+    input exhaust_camshaft;
+
+    input chamber_volume: 55 * units.cc;
+    input intake_runner_volume: 351.87189 * units.cc;
+    input intake_runner_cross_section_area: 12.4463 * units.cm2;
+
+    input exhaust_runner_volume: 41 * units.cc;
+    input exhaust_runner_cross_section_area: 10 * units.cm2;
+
+    input flow_attenuation: 1;
+    input lift_scale: 1;
+    input flip_display: false;
+
+    alias output __out: head;
+
+    function intake_flow(50 * units.thou) intake_flow
+        .add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+        .add_flow_sample(50 * lift_scale, 40 * flow_attenuation)
+        .add_flow_sample(100 * lift_scale, 80 * flow_attenuation)
+        .add_flow_sample(150 * lift_scale, 125 * flow_attenuation)
+        .add_flow_sample(200 * lift_scale, 160 * flow_attenuation)
+        .add_flow_sample(250 * lift_scale, 190 * flow_attenuation)
+        .add_flow_sample(300 * lift_scale, 210 * flow_attenuation)
+        .add_flow_sample(350 * lift_scale, 225 * flow_attenuation)
+        .add_flow_sample(400 * lift_scale, 230 * flow_attenuation)
+        .add_flow_sample(450 * lift_scale, 240 * flow_attenuation)
+
+    function exhaust_flow(50 * units.thou) exhaust_flow
+        .add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+        .add_flow_sample(50 * lift_scale, 30 * flow_attenuation)
+        .add_flow_sample(100 * lift_scale, 70 * flow_attenuation)
+        .add_flow_sample(150 * lift_scale, 100 * flow_attenuation)
+        .add_flow_sample(200 * lift_scale, 125 * flow_attenuation)
+        .add_flow_sample(250 * lift_scale, 140 * flow_attenuation)
+        .add_flow_sample(300 * lift_scale, 150 * flow_attenuation)
+        .add_flow_sample(350 * lift_scale, 160 * flow_attenuation)
+        .add_flow_sample(400 * lift_scale, 165 * flow_attenuation)
+        .add_flow_sample(450 * lift_scale, 170 * flow_attenuation)
+
+    generic_cylinder_head head(
+        chamber_volume: chamber_volume,
+        intake_runner_volume: intake_runner_volume,
+        intake_runner_cross_section_area: intake_runner_cross_section_area,
+
+        exhaust_runner_volume: exhaust_runner_volume,
+        exhaust_runner_cross_section_area: exhaust_runner_cross_section_area,
+
+        intake_port_flow: intake_flow,
+        exhaust_port_flow: exhaust_flow,
+
+        valvetrain: standard_valvetrain(
+            intake_camshaft: intake_camshaft,
+            exhaust_camshaft: exhaust_camshaft
+        ),
+
+        flip_display: flip_display
+    )
+}
+
+private node mercedes_G63_V12_camshaft {
+	input lobe_profile;
+    input intake_lobe_profile: lobe_profile;
+    input exhaust_lobe_profile: lobe_profile;
+    input lobe_separation: 118.25 * units.deg;
+    input intake_lobe_center: lobe_separation;
+    input exhaust_lobe_center: lobe_separation;
+    input advance: 0 * units.deg; 
+    input base_radius: 14.5 * units.mm;
+
+    output intake_cam_0: _intake_cam_0;
+    output exhaust_cam_0: _exhaust_cam_0;
+
+    output intake_cam_1: _intake_cam_1;
+    output exhaust_cam_1: _exhaust_cam_1;
+
+    camshaft_parameters params (
+       advance: advance,
+       base_radius: base_radius
+    )
+
+    camshaft _intake_cam_0(params, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_0(params, lobe_profile: exhaust_lobe_profile)
+
+    camshaft _intake_cam_1(params, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_1(params, lobe_profile: exhaust_lobe_profile)
+
+    label rot360(360 * units.deg)
+
+    _exhaust_cam_0
+        .add_lobe(rot360 - exhaust_lobe_center + (0 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (8 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (4 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (10 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (2 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (6 / 12.0) * cycle)
+    _intake_cam_0
+        .add_lobe(rot360 + intake_lobe_center + (0 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (8 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (4 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (10 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (2 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (6 / 12.0) * cycle)
+    _exhaust_cam_1
+        .add_lobe(rot360 - exhaust_lobe_center + (7 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (3 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (11 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (5 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (9 / 12.0) * cycle)
+        .add_lobe(rot360 - exhaust_lobe_center + (1 / 12.0) * cycle)
+    _intake_cam_1
+        .add_lobe(rot360 + intake_lobe_center + (7 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (3 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (11 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (5 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (9 / 12.0) * cycle)
+        .add_lobe(rot360 + intake_lobe_center + (1 / 12.0) * cycle)
+}
+
+public node mercedes_G63_V12 {
+	alias output __out: engine;
+
+	engine engine(
+        name: "mercedes_G63 V12 Project Engine",
+        starter_torque: 98.4614 * units.lb_ft,
+        starter_speed: 900 * units.rpm,
+        redline: 6000 * units.rpm,
+        fuel: fuel(
+            max_turbulence_effect: 5.5,
+            max_dilution_effect: 1000.0,
+            max_burning_efficiency: 1.0,
+            burning_efficiency_randomness: 0.0
+        ),
+        throttle_gamma: 2.0,
+        hf_gain: 0.007127879,
+        noise: 0.178197,
+        jitter: 0.08909849,
+        simulation_frequency: 3000
+    )
+
+	wires wires()
+
+	label stroke(93 * units.mm)
+    label bore(84 * units.mm)
+
+    label rod_length(142 * units.mm)
+    label rod_mass(689.243 * units.g)
+
+    label compression_height(29.59 * units.mm)
+    label crank_mass(24.6 * units.kg)
+
+    label flywheel_mass(21.46332 * units.kg)
+    label flywheel_radius(240 * units.mm)
+
+    label crank_moment(
+        disk_moment_of_inertia(mass: crank_mass, radius: stroke)
+    )
+ 
+    label flywheel_moment(
+        disk_moment_of_inertia(mass: flywheel_mass, radius: flywheel_radius)
+    )
+
+    label other_moment(
+        disk_moment_of_inertia(mass: 1 * units.kg, radius: 1.0 * units.cm)
+    )
+
+    crankshaft c0(
+        throw: stroke / 2,
+        flywheel_mass: flywheel_mass,
+        mass: crank_mass,
+        friction_torque: 0.9 * units.lb_ft,
+        moment_of_inertia: crank_moment + flywheel_moment + other_moment,
+        position_x: 0.0,
+        position_y: 0.0,
+        tdc: 86.0 * units.deg + 30.0 * units.deg
+    )
+
+    rod_journal rj0(angle: (0 / 12.0) * cycle)
+    rod_journal rj1(angle: (8 / 12.0) * cycle)
+    rod_journal rj2(angle: (4 / 12.0) * cycle)
+    rod_journal rj3(angle: (10 / 12.0) * cycle)
+    rod_journal rj4(angle: (2 / 12.0) * cycle)
+    rod_journal rj5(angle: (6 / 12.0) * cycle)
+
+    c0
+        .add_rod_journal(rj0)
+        .add_rod_journal(rj1)
+        .add_rod_journal(rj2)
+        .add_rod_journal(rj3)
+        .add_rod_journal(rj4)
+        .add_rod_journal(rj5)
+
+    piston_parameters piston_params(
+        mass: 428 * units.g,
+        compression_height: compression_height,
+        wrist_pin_position: 0.0,
+        displacement: 0.0
+    )
+
+    connecting_rod_parameters cr_params(
+        mass: rod_mass,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: rod_mass,
+            length: rod_length
+        ),
+        center_of_mass: 0.0,
+        length: rod_length
+    )
+
+	intake intake(
+        plenum_volume: 9.82373 * units.L,
+        plenum_cross_section_area: 45.408 * units.cm2,
+        intake_flow_rate: k_carb(860.0671),
+        runner_flow_rate: k_carb(556.9033),
+        runner_length: 0.175 * units.m,
+        idle_flow_rate: k_carb(0.0),
+        idle_throttle_plate_position: 0.9984077,
+        velocity_decay: 1.005747
+    )
+
+    exhaust_system_parameters es_params(
+        outlet_flow_rate: k_carb(751.2129),
+        primary_tube_length: 243.84 * units.cm,
+        primary_flow_rate: k_carb(486.4189),
+        velocity_decay: 0.5352489,
+        volume: 14.972864 * units.L
+    )
+
+    exhaust_system exhaust0( //4 to 1 into 8 to 1
+        es_params,
+        audio_volume: 1.0 * 0.25,
+        impulse_response: ir_lib.default_0
+    )
+    exhaust_system exhaust1( //8 to 1
+        es_params,
+        audio_volume: 1.0 * 0.25,
+        impulse_response: ir_lib.mild_exhaust_0
+    )
+
+	cylinder_bank_parameters bank_params(
+        bore: bore,
+        deck_height: stroke / 2 + rod_length + compression_height - 3.066064 * units.mm
+    )
+
+    cylinder_bank b0(bank_params, angle: 60 / 2 * units.deg)
+    cylinder_bank b1(bank_params, angle: -60 / 2 * units.deg)
+    b0
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001947356)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj0,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire1,
+            sound_attenuation: 0.8667056
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002366024)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj1,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire2,
+            sound_attenuation: 0.7903165
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002199778)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj2,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire3,
+            sound_attenuation: 0.8488546
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002418345)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj3,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire4,
+            sound_attenuation: 0.7498174
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001216452)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj4,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire5,
+            sound_attenuation: 0.7414292
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001765099)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj5,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire6,
+            sound_attenuation: 1.128073
+        )
+    b1
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.00264468)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj0,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire7,
+            sound_attenuation: 0.8318563
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.001791317)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj1,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire8,
+            sound_attenuation: 0.9904794
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002641732)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj2,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire9,
+            sound_attenuation: 0.9729129
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002326734)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj3,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire10,
+            sound_attenuation: 0.8244592
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002050274)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj4,
+            intake: intake,
+            exhaust_system: exhaust1,
+            ignition_wire: wires.wire11,
+            sound_attenuation: 0.8843041
+        )
+        .add_cylinder(
+            piston: piston(piston_params, blowby: k_28inH2O(0.002913562)),
+            connecting_rod: connecting_rod(cr_params),
+            rod_journal: rj5,
+            intake: intake,
+            exhaust_system: exhaust0,
+            ignition_wire: wires.wire12,
+            sound_attenuation: 1.165771
+        )
+
+    engine.add_cylinder_bank(b0)
+        .add_cylinder_bank(b1)
+
+    engine.add_crankshaft(c0)
+
+	harmonic_cam_lobe intake_lobe(
+        duration_at_50_thou: 221.3679 * units.deg,
+        gamma: 1.127681,
+        lift: 490.3189 * units.thou,
+        steps: 100
+    )
+
+    harmonic_cam_lobe exhaust_lobe(
+        duration_at_50_thou: 221.3679 * units.deg,
+        gamma: 1.127681,
+        lift: 490.3189 * units.thou,
+        steps: 100
+    )
+
+    mercedes_G63_V12_camshaft camshaft(
+        lobe_profile: "N/A",
+        intake_lobe_profile: intake_lobe,
+        exhaust_lobe_profile: exhaust_lobe,
+        intake_lobe_center: 110 * units.deg,
+        exhaust_lobe_center: 114 * units.deg,
+        base_radius: 25 * units.mm
+    )
+
+    b0.set_cylinder_head (
+        mercedes_G63_V12_head(
+            intake_camshaft: camshaft.intake_cam_0,
+            exhaust_camshaft: camshaft.exhaust_cam_0,
+            flip_display: false
+        )
+    )
+    b1.set_cylinder_head (
+        mercedes_G63_V12_head(
+            intake_camshaft: camshaft.intake_cam_1,
+            exhaust_camshaft: camshaft.exhaust_cam_1,
+            flip_display: true
+        )
+    )
+
+	function timing_curve(1000 * units.rpm)
+    timing_curve
+        .add_sample(0 * units.rpm, 10 * units.deg)
+        .add_sample(254.5106 * units.rpm, 10 * units.deg)
+        .add_sample(509.0211 * units.rpm, 20 * units.deg)
+        .add_sample(763.5317 * units.rpm, 30 * units.deg)
+        .add_sample(1018.042 * units.rpm, 40 * units.deg)
+        .add_sample(1850.042 * units.rpm, 50 * units.deg)
+        .add_sample(2508.042 * units.rpm, 55 * units.deg)
+        .add_sample(3018.042 * units.rpm, 65 * units.deg)
+        .add_sample(4018.042 * units.rpm, 70 * units.deg)
+        .add_sample(5500 * units.rpm, 50 * units.deg)
+
+    ignition_module ignition_module(
+        timing_curve: timing_curve,
+        rev_limit: 6000 * units.rpm,
+        limiter_duration: 0.06762443)
+    ignition_module
+        .connect_wire(wires.wire1, (0 / 12.0) * cycle)
+        .connect_wire(wires.wire12, (1 / 12.0) * cycle)
+        .connect_wire(wires.wire5, (2 / 12.0) * cycle)
+        .connect_wire(wires.wire8, (3 / 12.0) * cycle)
+        .connect_wire(wires.wire3, (4 / 12.0) * cycle)
+        .connect_wire(wires.wire10, (5 / 12.0) * cycle)
+        .connect_wire(wires.wire6, (6 / 12.0) * cycle)
+        .connect_wire(wires.wire7, (7 / 12.0) * cycle)
+        .connect_wire(wires.wire2, (8 / 12.0) * cycle)
+        .connect_wire(wires.wire11, (9 / 12.0) * cycle)
+        .connect_wire(wires.wire4, (10 / 12.0) * cycle)
+        .connect_wire(wires.wire9, (11 / 12.0) * cycle)
+
+    engine.add_ignition_module(ignition_module)
+}
+
+private node mercedes_G63_V12_transmission {
+   alias output __out: transmission;
+
+    transmission transmission(
+        max_clutch_torque: 3092.307 * units.lb_ft
+    )
+
+    transmission.add_gear(3.59)
+    transmission.add_gear(2.19)
+    transmission.add_gear(1.41)
+    transmission.add_gear(1.0)
+    transmission.add_gear(0.83)
+    transmission.add_gear(-3.16)
+}
+private node car {
+    alias output __out:
+        vehicle(
+            mass: 5673.846 * units.lb,
+            drag_coefficient: 0.54,
+            cross_sectional_area: (20 * units.inch) * (47 * units.inch),
+            diff_ratio: 4.38,
+            tire_radius: 14 * units.inch,
+            rolling_resistance: 100 * units.N
+        );
+}
+public node main {
+    run(
+        engine: mercedes_G63_V12(),
+        transmission: mercedes_G63_V12_transmission(),
+        vehicle: car()
+    )
+}
+
+main()

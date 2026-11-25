@@ -95,7 +95,8 @@ def main():
     traces = {}
 
     def extras_job():
-        traces["idle"] = run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0", trace=2)
+        # --cold：从静止开始按起动机（起动声要录到「起动机 → 着车」整个过程）
+        traces["idle"] = run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0", "--cold", trace=2)
         traces["lim"] = run("free", os.path.join(work, "limiter.wav"), "1.0", "1.0", str(lim["run"]), "0", trace=2)
 
     with ThreadPoolExecutor(a.jobs + 1) as ex:
@@ -125,6 +126,12 @@ def main():
         return np.array([(float(m.group(1)), float(m.group(2)))
                          for m in re.finditer(r"\[%s\] t=([\d.]+) rpm=(\d+)" % tag, txt)])
 
+    # 起动声的长度：起动机松开（着车）那一刻 + 1.5 秒；怠速循环从那之后 1 秒开始取
+    crank_end = float(trace_rows(traces["idle"], "idle")[-1, 0]) if len(trace_rows(traces["idle"], "idle")) else idle["crank"]
+    idle["start_secs"] = round(crank_end + 1.5, 2)
+    idle["start_idle_at"] = round(idle["start_secs"] - 0.1, 2)
+    idle["loop_from"] = max(idle["loop_from"], round(idle["start_secs"] + 1.0, 2))
+    print(f"起动：{crank_end:.2f} 秒着车，起动声 {idle['start_secs']} 秒，怠速循环从 {idle['loop_from']} 秒取")
     # 怠速转速：怠速循环那一段的平均（发动机自己转，不是配置里的数）
     tr = trace_rows(traces["idle"], "thr")
     seg = tr[(tr[:, 0] >= idle["loop_from"]) & (tr[:, 0] <= idle["loop_from"] + 3)]
