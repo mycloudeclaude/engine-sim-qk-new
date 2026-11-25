@@ -1,0 +1,111 @@
+{
+  "id": "m177",
+  "name": "奔驰 M177 V8",
+  "script": "engine.mr",
+  "source": "所有者提供的社区预设（Created by Havok1199, based on the Mercedes-Benz M156 by GearheadLydia）",
+  "rpm": {
+    "from": 965,
+    "to": 6500,
+    "ratio": 1.1
+  },
+  "throttle": [
+    0.0,
+    0.05,
+    1.0
+  ],
+  "secs": 2.5,
+  "settle": 1.5,
+  "loop_secs": 1.5,
+  "idle": {
+    "throttle": 0,
+    "rpm": 965,
+    "crank": 1.2,
+    "run": 8,
+    "start_secs": 3.3,
+    "start_idle_at": 3.2,
+    "loop_from": 4.5,
+    "loop_cycles": 20
+  },
+  "limiter": {
+    "run": 6,
+    "from": 2.4,
+    "secs": 3.0,
+    "cut": 0.08
+  },
+  "levels_study": {
+    "max_err_db": 3.34,
+    "err_by_k": {
+      "2": 5.61,
+      "3": 3.34,
+      "4": 2.57
+    }
+  },
+  "pedal_map": [
+    [
+      0.0,
+      0,
+      0.0
+    ],
+    [
+      0.05,
+      1,
+      0.0
+    ],
+    [
+      0.1,
+      1,
+      0.58
+    ],
+    [
+      0.15,
+      1,
+      0.9
+    ],
+    [
+      0.2,
+      1,
+      0.93
+    ],
+    [
+      0.3,
+      1,
+      0.95
+    ],
+    [
+      0.4,
+      1,
+      0.97
+    ],
+    [
+      0.5,
+      1,
+      0.98
+    ],
+    [
+      1.0,
+      1,
+      1.0
+    ]
+  ],
+  "car": {
+    "mass": 2420,
+    "gears": [
+      5.35,
+      3.24,
+      2.25,
+      1.64,
+      1.21,
+      1.0,
+      0.87,
+      0.72,
+      0.6
+    ],
+    "final": 2.82,
+    "tireR": 0.3538,
+    "cd": 0.22,
+    "area": 2.48,
+    "roll": 243.0,
+    "shift": 0.2,
+    "grip": 0.75
+  }
+}

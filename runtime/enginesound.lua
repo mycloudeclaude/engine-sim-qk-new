@@ -216,10 +216,20 @@ function M:update(dt, st)
     end
 end
 
+-- 拆掉：断开所有节点、放掉素材的引用（Lua 回收以后引擎才把解码的声音从预算里退掉）
+function M:release()
+    local function dis(n) if n then pcall(function() n:disconnect() end) end end
+    for _, lp in ipairs(self.loops or {}) do dis(lp) end
+    dis(self.idleSrc); dis(self.idleG); dis(self.limSrc); dis(self.limG); dis(self.startSrc)
+    dis(self.out); dis(self.level)
+    self.loops, self.idleSrc, self.limSrc, self.startSrc, self.startBuf, self.noise = nil, nil, nil, nil, nil, nil
+    self.idleG, self.limG, self.out, self.level = nil, nil, nil, nil
+end
+
 function M:dispose()
     local t = self.ctx.currentTime
     self.out.gain:setTargetAtTime(0, t, 0.05)
-    local function stop(s) if s then pcall(function() s:stop(t + 0.3) end) end end
+    local function stop(s) if s then pcall(function() s:stop(t + 0.25) end) end end
     for _, lp in ipairs(self.loops) do stop(lp) end
     stop(self.idleSrc)
     stop(self.limSrc)

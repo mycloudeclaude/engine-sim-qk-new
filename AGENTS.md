@@ -57,7 +57,17 @@
 | 循环长度 | 1.5 秒、整数个工作循环 | 首尾交叉淡化（make_loops.py） |
 | 踏板 → 两档之间 | `pedal_map`（record.json） | 按频谱拟合每个中间油门最像的混合比例 |
 | 格式 | 44.1 kHz / 16 位 / FLAC | 和图形版一致 |
-| 内存 | Emira ≈ 21 MB（解码后） | 1 GB 车机的声音预算 24 MB，够；以后多车型同时装要注意 |
+| 内存 | 每台 ≈ 16–21 MB（解码后，只载入选中的那一台） | 1 GB 车机的声音预算 24 MB；加档位前先算内存 |
+
+各车型的档位（3 档；按 `analysis/levels_for.py` 测，误差是任意中间油门的最大频谱误差）：
+
+| 车型 | 档位 | 3 档误差 | 4 档 | 6 档 | 备注 |
+|---|---|---|---|---|---|
+| emira | 0 / 0.1 / 1 | ≈ 5.0 dB | 3.8 | | |
+| m177 | 0 / 0.05 / 1 | 3.3 dB | 2.6 | | |
+| lfa | 0 / 0.15 / 1 | 5.9 dB | 3.2 | | 4 档要多 7 MB，超 24 MB，待所有者定 |
+| f1v12 | 0 / 0.15 / 1 | 3.4 dB | 2.7 | | |
+| cc850 | 0 / 0.3 / 1 | 7.0 dB | 6.9 | 3.7 | 油门和声音关系不规则；6 档约 27 MB，待所有者定 |
 
 换引擎时：`throttle_gamma` 不同，声音随油门变化的位置就不同，**油门档位和 pedal_map 要按同样的方法重新测**（`tools/es-record/analysis/` 的三个脚本：
 多档油门 × 几个转速 → 1/6 倍频程频谱 → 找误差最小的档位组合和混合比例），测完写进 record.json，并更新上表。
@@ -66,14 +76,22 @@
 
 1. 脚本放进 `presets/<id>/engine.mr`，写 `record.json`（参考 `presets/emira/record.json`），在 README 里写来源和作者。
 2. 先能跑：`es-record presets/<id>/engine.mr probe 3000 1 1 --es es/`（编译不过就补兼容层，不改脚本的物理）。
-   缺冲击响应文件（社区预设常见）要向所有者要原文件，**不要拿别的代替了就交付**。
+   缺冲击响应文件时先查 `assets/sound-library/`（engine-sim 自带 smooth_01–49 等，社区预设引用的 smooth_xx 多半在这里，拷进 `es/sound-library/smooth/`）；
+   还找不到就向所有者要原文件，**不要拿别的代替了就交付**。
 3. 怠速油门：`free` 模式试几个小油门，找稳在目标怠速的值。
 4. 和所有者的图形版录音对照（第二节的标准）。
 5. `python3 tools/es-record/record_preset.py presets/<id>` → `out/<id>/`（全部素材 + engine.lua）。
 6. 拷到场景包的 `engine/<id>/`，场景包里跑 `inline_modules.py`（JS 转换的包读不到包里的 .lua，要塞进模块表），预览、打包。
 7. 交付试听：同一段操作的图形版录音 vs 我们的，一起给所有者听。
 
-## 六、目录
+## 六、车机运行时要知道的
+
+- 只载入选中的那一台；换车型时旧的淡出、断开、放掉引用，等 Lua 回收以后引擎才把解码的声音退出预算。
+  包里拿不到 `collectgarbage`，现在是「载入失败 → 每秒重试 + 造点垃圾催回收」，1 GB 车机换车型要 1–2 秒才出声。
+  **正式解决要引擎加一个释放接口**（例如 `AudioBuffer:release()`，或 loadSound 超预算时先做一次完整回收再判断）。
+- pack.py 会提醒「全解码约 87 MB」——那是所有车型加起来，同一时刻只有一台在内存里。
+
+## 七、目录
 
 - `tools/es-record/`：`es-record`（C++ 命令行）、`make_loops.py`、`record_preset.py`、`playback_check.py`
 - `presets/<id>/`：引擎脚本 + 录音参数（**素材的唯一来源**）

@@ -1,0 +1,108 @@
+{
+  "id": "lfa",
+  "name": "雷克萨斯 LFA V10",
+  "script": "engine.mr",
+  "source": "engine-sim 上游自带 assets/engines/atg-video-2/10_lfa_v10.mr（MIT，作者 AngeTheGreat）",
+  "rpm": {
+    "from": 905,
+    "to": 9500,
+    "ratio": 1.1
+  },
+  "throttle": [
+    0.0,
+    0.15,
+    1.0
+  ],
+  "secs": 2.5,
+  "settle": 1.5,
+  "loop_secs": 1.5,
+  "idle": {
+    "throttle": 0,
+    "rpm": 905,
+    "crank": 1.2,
+    "run": 8,
+    "start_secs": 3.3,
+    "start_idle_at": 3.2,
+    "loop_from": 4.5,
+    "loop_cycles": 20
+  },
+  "limiter": {
+    "run": 6,
+    "from": 2.4,
+    "secs": 3.0,
+    "cut": 0.1
+  },
+  "levels_study": {
+    "max_err_db": 5.93,
+    "err_by_k": {
+      "2": 7.92,
+      "3": 5.93,
+      "4": 3.22
+    }
+  },
+  "pedal_map": [
+    [
+      0.0,
+      0,
+      0.0
+    ],
+    [
+      0.05,
+      0,
+      0.14
+    ],
+    [
+      0.1,
+      0,
+      0.5
+    ],
+    [
+      0.15,
+      1,
+      0.0
+    ],
+    [
+      0.2,
+      1,
+      0.2
+    ],
+    [
+      0.3,
+      1,
+      0.42
+    ],
+    [
+      0.4,
+      1,
+      0.72
+    ],
+    [
+      0.5,
+      1,
+      0.86
+    ],
+    [
+      1.0,
+      1,
+      1.0
+    ]
+  ],
+  "car": {
+    "mass": 1614,
+    "gears": [
+      3.23,
+      2.19,
+      1.61,
+      1.23,
+      0.97,
+      0.8
+    ],
+    "final": 3.42,
+    "tireR": 0.254,
+    "cd": 0.3,
+    "area": 2.32,
+    "roll": 200.0,
+    "shift": 0.15,
+    "grip": 0.75
+  }
+}

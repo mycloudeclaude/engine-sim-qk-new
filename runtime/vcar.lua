@@ -46,7 +46,9 @@ function V:autoShift(dt)
     self.hold = self.hold - dt
     if self.gear < 1 or self.shiftT > 0 or self.hold > 0 then return end
     local p = self.pedalIn
-    local upAt = 2600 + (d.limiter * 0.96 - 2600) * clamp((p - 0.1) / 0.5, 0, 1) ^ 1.2
+    local span = d.limiter - d.idle
+    local low = d.idle + 0.3 * span                     -- 轻油门升挡转速（Emira 约 2600）
+    local upAt = low + (d.limiter * 0.96 - low) * clamp((p - 0.1) / 0.5, 0, 1) ^ 1.2
     local r = self:wheelRpm(self.v, self.gear)
     -- 深踩超过 0.3 秒才算 kickdown（避免刚升挡、油门估算一跳就又降回去）
     if p > 0.9 then self.deepT = (self.deepT or 0) + dt else self.deepT = 0 end
@@ -54,8 +56,8 @@ function V:autoShift(dt)
         self:shift(self.gear + 1)
     elseif self.gear > 1 then
         local lower = self:wheelRpm(self.v, self.gear - 1)
-        local want = p > 0.35 and r < 1800 + 2500 * (p - 0.35) and lower < upAt * 0.85
-        if r < 1300 or want or (self.deepT > 0.3 and r < 4000 and lower < d.limiter * 0.8) then
+        local want = p > 0.35 and r < d.idle + 0.17 * span + 0.42 * span * (p - 0.35) and lower < upAt * 0.85
+        if r < d.idle * 1.6 or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
             self:shift(self.gear - 1)
             self.deepT = 0
         end
@@ -74,7 +76,7 @@ function V:engineRpmInGear(dt)
     local d = self.def
     local wr = self:wheelRpm(self.v, self.gear)
     if self.gear == 1 then
-        local launch = d.idle + (3000 - d.idle) * clamp(self.pedalIn * 2.5, 0, 1)
+        local launch = d.idle + 0.33 * (d.limiter - d.idle) * clamp(self.pedalIn * 2.5, 0, 1)   -- 起步转速
         if wr < launch then
             return wr + (launch - wr) * clamp(1 - self.v / 6, 0, 1)
         end
@@ -87,7 +89,7 @@ function V:freeRev(dt, pedal)
     local d = self.def
     local p = pedal
     if self.rpm < d.idle * 1.05 then
-        p = math.max(p, clamp(d.idleThrottle + 0.0004 * (d.idle - self.rpm), 0, 0.08))
+        p = math.max(p, clamp(d.idleThrottle + 0.32 * (d.idle - self.rpm) / d.idle, 0, 0.08))
     end
     if self.rpm >= d.limiter then                        -- 限速器：断油 limiterCut 秒（脚本里的 limiter_duration）
         self.cutT = d.limiterCut or 0.15

@@ -65,8 +65,12 @@ def main():
     script = os.path.abspath(os.path.join(a.preset, cfg["script"]))
     es = os.path.join(ROOT, "es") + "/"
     work = tempfile.mkdtemp(prefix="esrec_")
-    run = lambda *args: subprocess.run([a.es_record, script, *args, "--leveler", "--es", es], check=True, cwd=work,
-                                       stdout=subprocess.PIPE, text=True).stdout
+    def run(*args, trace=None):
+        env = dict(os.environ)
+        if trace:
+            env["QK_TRACE"] = str(trace)
+        return subprocess.run([a.es_record, script, *args, "--leveler", "--es", es], check=True, cwd=work,
+                              stdout=subprocess.PIPE, text=True, env=env).stdout
 
     # 转速点：from 开始每次乘 ratio，最后一点是 to
     r, rpms = cfg["rpm"]["from"], []
@@ -88,9 +92,11 @@ def main():
     idle = cfg["idle"]
     lim = cfg["limiter"]
 
+    traces = {}
+
     def extras_job():
-        run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0")
-        run("free", os.path.join(work, "limiter.wav"), "1.0", "1.0", str(lim["run"]), "0")
+        traces["idle"] = run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0", trace=2)
+        traces["lim"] = run("free", os.path.join(work, "limiter.wav"), "1.0", "1.0", str(lim["run"]), "0", trace=2)
 
     with ThreadPoolExecutor(a.jobs + 1) as ex:
         futs = [ex.submit(layer_job, i) for i in range(a.jobs)] + [ex.submit(extras_job)]
@@ -112,6 +118,35 @@ def main():
         w.writerows(rows)
     shutil.copy(os.path.join(allraw, "layers.csv"), os.path.join(out, "layers.csv"))
     subprocess.run([sys.executable, os.path.join(HERE, "make_loops.py"), allraw, out, "--gui", "--secs", str(cfg["loop_secs"])], check=True)
+
+    import re
+
+    def trace_rows(txt, tag):
+        return np.array([(float(m.group(1)), float(m.group(2)))
+                         for m in re.finditer(r"\[%s\] t=([\d.]+) rpm=(\d+)" % tag, txt)])
+
+    # 怠速转速：怠速循环那一段的平均（发动机自己转，不是配置里的数）
+    tr = trace_rows(traces["idle"], "thr")
+    seg = tr[(tr[:, 0] >= idle["loop_from"]) & (tr[:, 0] <= idle["loop_from"] + 3)]
+    idle_rpm = float(np.mean(seg[:, 1])) if len(seg) else float(idle["rpm"])
+    # 转动惯量：空挡全油门往上冲的那一段，I = 全油门扭矩 / 角加速度（扭矩用同一次录音的测功机扭矩表）
+    tq1 = sorted((float(r_["mean_rpm"]), float(r_["torque_nm"])) for r_ in rows if float(r_["throttle"]) == float(cfg["throttle"][-1]))
+    tq1 = np.array(tq1)
+    tl = trace_rows(traces["lim"], "thr")
+    top = cfg["rpm"]["to"]
+    first_cut = np.argmax(tl[:, 1] >= top * 0.98) if (tl[:, 1] >= top * 0.98).any() else len(tl)
+    rise = tl[:first_cut]
+    rise = rise[(rise[:, 1] > max(idle_rpm * 1.3, top * 0.25)) & (rise[:, 1] < top * 0.85)]
+    inertia = cfg.get("inertia")
+    if len(rise) >= 3:
+        w = rise[:, 1] * np.pi / 30
+        dw = np.gradient(w, rise[:, 0])
+        est = np.interp(rise[:, 1], tq1[:, 0], tq1[:, 1]) / np.maximum(dw, 1e-6)
+        fit = float(np.median(est[dw > 0]))
+        print(f"转动惯量拟合 {fit:.3f} kg·m²（{len(rise)} 个点）；怠速 {idle_rpm:.0f} 转")
+        if inertia is None:
+            inertia = round(fit, 3)
+    idle["rpm"] = int(round(idle_rpm))
 
     sr, x = wavfile.read(os.path.join(work, "start_idle.wav"))
     st = x[:int(idle["start_secs"] * sr)].astype(np.float64).copy()
@@ -135,7 +170,7 @@ def main():
            'return {',
            f'  id = "{pid}", name = "{cfg["name"]}",',
            f'  idle = {idle["rpm"]}, idleThrottle = {idle["throttle"]}, limiter = {cfg["rpm"]["to"]}, limiterCut = {lim["cut"]}, redline = {cfg["rpm"]["to"]},',
-           f'  inertia = {cfg["inertia"]},',
+           f'  inertia = {inertia},',
            '  levels = {' + ", ".join(str(v) for v in levels) + '},',
            '  pedalMap = {' + ", ".join("{%s, %s, %s}" % tuple(p) for p in cfg["pedal_map"]) + '},',
            '  layers = {']
@@ -149,6 +184,7 @@ def main():
     lua += ['  },',
             '  car = {mass = %s, gears = {%s}, final = %s, tireR = %s, cd = %s, area = %s, roll = %s, shift = %s, grip = %s},'
             % (c["mass"], ", ".join(map(str, c["gears"])), c["final"], c["tireR"], c["cd"], c["area"], c["roll"], c["shift"], c["grip"]),
+            '  -- 测出来的：怠速 %d 转（怠速油门 %s），转动惯量 %s' % (idle["rpm"], idle["throttle"], inertia),
             '}']
     open(os.path.join(out, "engine.lua"), "w", encoding="utf-8").write("\n".join(lua) + "\n")
     shutil.rmtree(work)
