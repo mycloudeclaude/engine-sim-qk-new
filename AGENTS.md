@@ -75,6 +75,7 @@
 | ae86 | 0 / .05 / .1 / .15 / .2 / 1 | 1.9 dB | 5.2 | 0.02 / 1090 | 油门 0 / 0.01 会熄火 |
 | boxer4 | 0 / .05 / .1 / .15 / 1 | 2.4 dB | 3.9 | 0 / 约 670 | 5000 转以上切高角度凸轮（VVL） |
 | v6imp | 0 / .05 / .1 / .15 / 1 | 1.5 dB | 5.4 | 0 / 1390 | |
+| f136e | 0 / .05 / .15 / .4 / 1 | 3.85 dB | 5.0 | 0.013 / 980 | 2026-11-25 加（法拉利 F430）。图形版油门 0 怠速 924 转，开源版油门 0 / 0.01 会熄火；和图形版怠速录屏比（转速对齐后）250–1000 Hz 高约 4 dB，没达到第二节标准 |
 
 换引擎时：`throttle_gamma` 不同，声音随油门变化的位置就不同，**油门档位和 pedal_map 要按同样的方法重新测**（`tools/es-record/analysis/` 的三个脚本：
 多档油门 × 几个转速 → 1/6 倍频程频谱 → 找误差最小的档位组合和混合比例），测完写进 record.json，并更新上表。
@@ -96,7 +97,7 @@
 
 - 需要引擎补的能力写在 `docs/晴空引擎需求_声浪.md`（释放声音、分层播放器多组、公共模块、异步载入、车上真实油门等）。
 - **分包（r313 起，所有者 2026-11-25 定）**：仪表盘只自带雷克萨斯 LFA（`engine/lfa/`）；另外 8 款按巡航转速分两个资源包
-  `engine_set_low`（G63、M177、Emira、60° V6）、`engine_set_high`（AE86、CC850、水平对置 4 缸、F1 V12），`provides: ["engine"]`，
+  `engine_set_low`（G63、M177、Emira、F430、60° V6）、`engine_set_high`（AE86、CC850、水平对置 4 缸、F1 V12），`provides: ["engine"]`，
   r314 起按 `items.engine` 一款一项（每项 `id` `name` `thumb` `entry: "<key>/engine.lua"` `meta`，`meta.api` = 1），`min_app` 314。
   用 `tools/es-record/make_res_packs.py 目录 版本 [仪表盘目录]` 生成（同时画每款的缩略图；给了仪表盘目录就画 LFA 的并打出自带项），再用晴空的 `pack.py` 出 zip + SQL。
   仪表盘的「声浪」是 `resource` 控件（动态列表，像字体）：值 `""` 关 / `"@self/lfa"` 自带 / `"engine_set_low/emira"`；脚本 `res.item("engine", 值)` → `ES.fromItem(it)`。

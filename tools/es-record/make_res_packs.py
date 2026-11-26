@@ -10,17 +10,17 @@ import json, os, re, shutil, sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NAMES = dict(emira='路特斯 Emira V6', m177='奔驰 M177 V8', cc850='柯尼塞格 CC850 V8', f1v12='法拉利 F1 V12', g63v12='奔驰 G63 V12',
-             ae86='丰田 AE86 4A-GZE', boxer4='水平对置 4 缸 VVL', v6imp='改进版 60° V6', lfa='雷克萨斯 LFA V10')
+NAMES = dict(emira='路特斯 Emira V6', m177='奔驰 M177 V8', cc850='柯尼塞格 CC850 V8', f1v12='法拉利 F1 V12（赛车）', g63v12='奔驰 G63 V12',
+             ae86='丰田 AE86 4A-GZE', boxer4='水平对置 4 缸 VVL', v6imp='改进版 60° V6', lfa='雷克萨斯 LFA V10', f136e='法拉利 F430 V8')
 SETS = {
-    'engine_set_low': ('声浪包·低转巡航', ['g63v12', 'm177', 'emira', 'v6imp'], '巡航转速低（约 1700–2900 转起）的四款：大排量 V12 / V8 和两台 V6'),
+    'engine_set_low': ('声浪包·低转巡航', ['g63v12', 'm177', 'emira', 'f136e', 'v6imp'], '巡航转速低（约 1700–2900 转起）的五款：大排量 V12 / V8 和两台 V6'),
     'engine_set_high': ('声浪包·高转巡航', ['ae86', 'cc850', 'boxer4', 'f1v12'], '巡航转速高（约 3000 转以上）的四款：高转四缸、超跑 V8、F1 V12'),
 }
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc'
 
 
 LAYOUT = dict(front='前置', mid='中置', rear='后置')
-KIND = dict(emira='V6', m177='V8 双涡轮', cc850='V8 双涡轮', f1v12='V12', g63v12='V12', ae86='直列 4 缸', boxer4='水平对置 4 缸', v6imp='V6', lfa='V10')
+KIND = dict(emira='V6', m177='V8 双涡轮', cc850='V8 双涡轮', f1v12='V12', g63v12='V12', ae86='直列 4 缸', boxer4='水平对置 4 缸', v6imp='V6', lfa='V10', f136e='V8 平面曲轴')
 
 
 def car_thumb(path, key, info, accent):
@@ -83,7 +83,7 @@ def main():
         m = {"format": 1, "type": "resource", "id": pid, "name": title, "author": "晴空", "version": ver, "min_app": 314,
              "provides": ["engine"], "items": {"engine": items}, "thumb": "thumb.webp",
              "licenses": ["licenses/SOURCES.txt", "licenses/LICENSE_engine-sim.txt"],
-             "description": "包含 4 款声浪：%s。%s。engine-sim 模拟、和图形版一致的分层声浪素材；装好以后在仪表盘等动画的参数菜单「声浪」里一款一格选。" % ('、'.join(NAMES[k] for k in keys), desc)}
+             "description": "包含 %d 款声浪：%s。%s。engine-sim 模拟、和图形版一致的分层声浪素材；装好以后在仪表盘等动画的参数菜单「声浪」里一款一格选。" % (len(keys), '、'.join(NAMES[k] for k in keys), desc)}
         json.dump(m, open(os.path.join(d, 'manifest.json'), 'w'), ensure_ascii=False, indent=1)
         W, H = 640, 360
         im = Image.new('RGB', (W, H), (14, 16, 22))
