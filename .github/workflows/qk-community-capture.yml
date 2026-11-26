@@ -17,30 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 机器上没有声卡：装 Scream 虚拟声卡（签名驱动），开 Windows 音频服务
-      - name: 虚拟声卡
+      # 机器上没有声卡：不装声卡，用我们的假 dsound.dll 直接接住程序写给 DirectSound 的声音（内录，一位不差）
+      - name: 编假 dsound.dll
         shell: pwsh
         run: |
-          Set-Service -Name Audiosrv -StartupType Automatic
-          Start-Service Audiosrv
-          Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile Scream4.0.zip
-          Expand-Archive Scream4.0.zip -DestinationPath Scream
-          # Scream 4.0 是交叉签名的老式驱动：新系统要加这个注册表值才允许装（Scream 的 README 的 Workaround #2）
-          New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -Force | Out-Null
-          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -Name UpgradedSystem -PropertyType DWord -Value 1 -Force | Out-Null
-          $d = "Scream\Install\driver\x64"
-          foreach ($f in @("$d\Scream.sys", "$d\scream.cat")) {
-            $cert = (Get-AuthenticodeSignature $f).SignerCertificate
-            Write-Host "$f signer: $($cert.Subject)"
-            foreach ($st in @("TrustedPublisher", "Root")) {
-              $store = [System.Security.Cryptography.X509Certificates.X509Store]::new($st, "LocalMachine")
-              $store.Open("ReadWrite"); $store.Add($cert); $store.Close()
-            }
-          }
-          $p = Start-Process -FilePath "Scream\Install\helpers\devcon-x64.exe" -ArgumentList "install", "$d\Scream.inf", "*Scream" -PassThru -NoNewWindow
-          if (-not $p.WaitForExit(180000)) { Write-Host "devcon 超时"; $p.Kill() } else { Write-Host "devcon exit $($p.ExitCode)" }
-          Start-Sleep 5
-          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+          cmake -S tools\capture\dsound_proxy -B dsb -G "Visual Studio 17 2022" -A x64
+          cmake --build dsb --config Release
+          Get-ChildItem dsb\Release
 
       - name: Python
         uses: actions/setup-python@v5
@@ -48,7 +31,7 @@ jobs:
           python-version: "3.11"
 
       - name: 依赖
-        run: pip install soundcard numpy pillow
+        run: pip install numpy pillow
 
       - name: 解压社区版
         shell: pwsh
@@ -58,6 +41,8 @@ jobs:
         shell: pwsh
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
+          $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
+          $env:QK_DS_SPEED = "1"
           python tools\capture\community_capture.py $root presets\f136e\engine.mr capture_out
           Get-ChildItem capture_out
 
@@ -69,5 +54,5 @@ jobs:
         run: |
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
-            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录试验 #${{ github.run_number }}" --notes "F136E：capture.wav + events.json + 截图"
+            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录试验 #${{ github.run_number }}" --notes "F136E：capture.wav（假 dsound.dll 内录）+ events.json + 截图"
           }

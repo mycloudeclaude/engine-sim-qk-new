@@ -1,0 +1,7 @@
+LIBRARY dsound
+EXPORTS
+    DirectSoundCreate        @1
+    DirectSoundEnumerateA    @2
+    DirectSoundEnumerateW    @3
+    GetDeviceID              @9
+    DirectSoundCreate8       @11

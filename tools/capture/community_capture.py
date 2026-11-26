@@ -4,7 +4,8 @@
 试验版（所有者 2026-11-26：「试试 github 的 windows 自动化能不能不卡顿不爆音」）：
   1. 把要录的脚本放进 assets/engines/qk/，写进 bin/session_info.tmp（社区版启动时载入上次的引擎）；
   2. 启动 exe，模拟按键（S 起动机、Q/W/E/R 油门、空格 + 滚轮细调油门、D 测功机、H 定速、G + 滚轮测功机转速）；
-  3. 全程用 WASAPI loopback 录默认输出设备（机器上只有 engine-sim 在出声 = 内录，不经过麦克风）；
+  3. 内录：bin 里放我们的假 dsound.dll（tools/capture/dsound_proxy），程序写给 DirectSound 的声音按播放指针原样存文件，
+     不需要声卡、不经过 Windows 混音器、不重采样；播放指针追上程序没写的地方 = 断音，记在 capture.json 里；
   4. 每 2 秒截一张图（看转速、FPS、缓冲），记下每个动作的时刻。
 
 用法：python community_capture.py 社区版目录 脚本.mr 输出目录 [计划.json]
@@ -19,8 +20,9 @@ import threading
 import time
 from ctypes import wintypes
 
+import wave
+
 import numpy as np
-import soundcard as sc
 from PIL import ImageGrab
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -105,32 +107,16 @@ def focus(hwnd):
     return r
 
 
-# ---------------------------------------------------------------- 内录
-class Recorder(threading.Thread):
-    def __init__(self):
-        super().__init__(daemon=True)
-        spk = sc.default_speaker()
-        self.name = spk.name
-        self.mic = sc.get_microphone(id=str(spk.name), include_loopback=True)
-        self.sr = 48000
-        self.chunks, self.stop, self.t0 = [], False, None
-
-    def run(self):
-        with self.mic.recorder(samplerate=self.sr, channels=2, blocksize=1024) as rec:
-            self.t0 = time.perf_counter()
-            while not self.stop:
-                self.chunks.append(rec.record(numframes=4800))
-
-    def save(self, path):
-        x = np.concatenate(self.chunks) if self.chunks else np.zeros((0, 2), np.float32)
-        x16 = np.clip(np.round(x * 32767), -32768, 32767).astype("<i2")
-        import wave
-        with wave.open(path, "wb") as w:
-            w.setnchannels(2)
-            w.setsampwidth(2)
-            w.setframerate(self.sr)
-            w.writeframes(x16.tobytes())
-        return len(x) / self.sr
+# ---------------------------------------------------------------- 内录（假 dsound.dll 写的 raw → wav）
+def raw_to_wav(raw, info_path, wav_path):
+    info = json.load(open(info_path))
+    data = open(raw, "rb").read()
+    with wave.open(wav_path, "wb") as w:
+        w.setnchannels(info["channels"])
+        w.setsampwidth(info["bits"] // 8)
+        w.setframerate(info["rate"])
+        w.writeframes(data)
+    return info
 
 
 DEFAULT_PLAN = [
@@ -155,20 +141,22 @@ def main():
     with open(os.path.join(root, "bin", "session_info.tmp"), "w") as f:
         f.write("..\\assets\\engines\\qk\\" + os.path.basename(script))
 
-    rec = Recorder()
-    print("loopback device:", rec.name, flush=True)
-    rec.start()
-    while rec.t0 is None:
-        time.sleep(0.05)
+    dll = os.environ.get("QK_DSOUND_DLL")
+    if dll:
+        shutil.copy(dll, os.path.join(root, "bin", "dsound.dll"))
+    env = dict(os.environ)
+    env["QK_DS_OUT"] = os.path.abspath(os.path.join(out, "capture.raw"))
+    env.setdefault("QK_DS_SPEED", "1")
+    t_base = time.perf_counter()
     events = []
 
     def ev(what):
-        t = time.perf_counter() - rec.t0
+        t = time.perf_counter() - t_base
         events.append([round(t, 3), what])
         print(f"{t:8.2f}s  {what}", flush=True)
 
     ev("launch")
-    proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"))
+    proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"), env=env)
     hwnd = None
     for _ in range(120):
         time.sleep(0.5)
@@ -185,7 +173,7 @@ def main():
     def shots():
         while not stop_shots[0]:
             try:
-                ImageGrab.grab().save(os.path.join(out, "shots", "%03d_%06.1f.png" % (shot_n[0], time.perf_counter() - rec.t0)))
+                ImageGrab.grab().save(os.path.join(out, "shots", "%03d_%06.1f.png" % (shot_n[0], time.perf_counter() - t_base)))
             except Exception as e:
                 print("shot failed", e, flush=True)
             shot_n[0] += 1
@@ -229,12 +217,18 @@ def main():
     ev("done")
     stop_shots[0] = True
     time.sleep(1)
-    proc.terminate()
-    rec.stop = True
-    rec.join(timeout=5)
-    secs = rec.save(os.path.join(out, "capture.wav"))
-    json.dump({"device": rec.name, "seconds": secs, "events": events}, open(os.path.join(out, "events.json"), "w"), ensure_ascii=False, indent=1)
-    print("saved", secs, "s", flush=True)
+    focus(hwnd)
+    key("ESC"); time.sleep(0.1); key("ESC", up=True)       # 正常退出：缓冲区 Release，文件收尾
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    raw = env["QK_DS_OUT"]
+    info = raw_to_wav(raw, raw + ".json", os.path.join(out, "capture.wav")) if os.path.exists(raw + ".json") else {}
+    if os.path.exists(raw):
+        os.remove(raw)
+    json.dump({"t_base_qpc_s": t_base, "events": events, "dsound": info}, open(os.path.join(out, "events.json"), "w"), ensure_ascii=False, indent=1)
+    print("dsound:", info, flush=True)
 
 
 if __name__ == "__main__":
