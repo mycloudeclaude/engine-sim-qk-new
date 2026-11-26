@@ -141,8 +141,12 @@ bool Simulator::simulateStep() {
         shaft->m_body.theta = outputShaft->m_body.theta;
     }
 
-    const int index =
+    // 晴空：原版的 bug——曲轴角度是一个极小的负数时，getCycleAngle() 会正好等于 4π，index = DynoTorqueSamples（越界），
+    // 下面的循环永远等不到 i == index，图形版卡死在白屏（F136E 停着刚载入就是这样）。只影响测功机扭矩曲线的显示数组，不影响声音
+    int index =
         static_cast<int>(std::floor(DynoTorqueSamples * outputShaft->getCycleAngle() / (4 * constants::pi)));
+    if (index < 0) index = 0;
+    if (index >= DynoTorqueSamples) index = DynoTorqueSamples - 1;
     const int step = m_engine->isSpinningCw() ? 1 : -1;
     m_dynoTorqueSamples[index] = m_dyno.getTorque();
 

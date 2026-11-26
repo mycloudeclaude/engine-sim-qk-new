@@ -189,6 +189,17 @@ namespace {
             // 先用起动机按正方向带起来再上测功机：测功机只看当前转向，
             // 车停着（转速 0）时直接定转速会把发动机往反方向拖（进气歧管被打成几个大气压）。
             setThrottle(0.0);
+            if (std::getenv("QK_REST")) {
+                // 诊断：和图形版刚载入一样（没按起动机、点火看 QK_REST=ign / off），停着推几帧，打出每帧用时
+                engine->getIgnitionModule()->m_enabled = std::string(std::getenv("QK_REST")) == "ign";
+                for (int i = 0; i < 20; ++i) {
+                    const auto t0 = std::chrono::steady_clock::now();
+                    frame(nullptr);
+                    std::fprintf(stderr, "rest frame %d: %.1f ms rpm %.1f\n", i,
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), rpm());
+                }
+                return false;
+            }
             if (o.cold) return true;
             sim->m_starterMotor.m_enabled = true;
             const double crankSecs = std::getenv("QK_CRANK_SECS") ? std::atof(std::getenv("QK_CRANK_SECS")) : 4.0;
