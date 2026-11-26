@@ -19,31 +19,71 @@ SETS = {
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc'
 
 
+LAYOUT = dict(front='前置', mid='中置', rear='后置')
+KIND = dict(emira='V6', m177='V8 双涡轮', cc850='V8 双涡轮', f1v12='V12', g63v12='V12', ae86='直列 4 缸', boxer4='水平对置 4 缸', v6imp='V6', lfa='V10')
+
+
+def car_thumb(path, key, info, accent):
+    """菜单格子用的 16:9 缩略图：车名 + 发动机 + 怠速 / 断油 / 巡航转速"""
+    W, H = 480, 270
+    im = Image.new('RGB', (W, H), (12, 14, 20))
+    g = ImageDraw.Draw(im)
+    for i in range(H):
+        g.line([(0, i), (W, i)], fill=(12 + i // 20, 14 + i // 26, 22 + i // 11))
+    # 转速表的一段弧（装饰）：从怠速到断油，巡航那段高亮
+    import math
+    cx, cy, R = W - 92, H - 70, 150
+    for a in range(200, 341, 2):
+        t = math.radians(a)
+        g.line([(cx + R * math.cos(t), cy + R * math.sin(t)), (cx + (R - 10) * math.cos(t), cy + (R - 10) * math.sin(t))], fill=(60, 66, 80), width=2)
+    lim = info['limiter']
+    lo, hi = info['cruise'] / lim, min(1, info['cruise'] * 1.35 / lim)
+    for a in range(int(200 + 140 * lo), int(200 + 140 * hi) + 1, 2):
+        t = math.radians(a)
+        g.line([(cx + R * math.cos(t), cy + R * math.sin(t)), (cx + (R - 14) * math.cos(t), cy + (R - 14) * math.sin(t))], fill=accent, width=3)
+    fb, fm, fs = (ImageFont.truetype(FONT % 'Bold', 38), ImageFont.truetype(FONT % 'Regular', 24), ImageFont.truetype(FONT % 'Regular', 18))
+    name = info['name']
+    g.text((26, 24), name, font=fb, fill=(242, 242, 242))
+    g.rectangle([26, 78, 110, 81], fill=accent)
+    g.text((26, 100), '%s · %s' % (KIND.get(key, ''), LAYOUT.get(info['layout'], '')), font=fm, fill=(210, 215, 225))
+    g.text((26, 200), '怠速 %d  断油 %d  巡航 %d 转起' % (info['idle'], info['limiter'], info['cruise']), font=fs, fill=(160, 168, 182))
+    im.save(path, quality=90)
+
+
+def car_info(k, src):
+    rj = json.load(open(os.path.join(ROOT, 'presets', k, 'record.json')))
+    t = open(os.path.join(src, 'engine.lua')).read()
+    num = lambda n: int(float(re.search(n + r' = ([0-9.]+)', t).group(1)))
+    return dict(name=NAMES[k], cylinders=rj['cylinders'], layout=rj['layout'], idle=num('idle'), limiter=num('limiter'), cruise=num('cruise'))
+
+
 def main():
     out = sys.argv[1]
-    ver = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    ver = int(sys.argv[2]) if len(sys.argv) > 2 else 2
     for pid, (title, keys, desc) in SETS.items():
+        accent = (255, 140, 40) if 'high' in pid else (90, 180, 255)
         d = os.path.join(out, pid)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(os.path.join(d, 'licenses'))
-        cars, lic = {}, ['声浪素材由 engine-sim（MIT，github.com/ange-yaghi/engine-sim）按晴空的规则离线录制（engine-sim-qk 仓库）。', '']
+        items, lic = [], ['声浪素材由 engine-sim（MIT，github.com/ange-yaghi/engine-sim）按晴空的规则离线录制（engine-sim-qk 仓库）。', '']
         for k in keys:
             src = os.path.join(ROOT, 'out', k)
             os.makedirs(os.path.join(d, k))
             for f in os.listdir(src):
                 if f.endswith('.flac') or f == 'engine.lua':
                     shutil.copy(os.path.join(src, f), os.path.join(d, k, f))
-            rj = json.load(open(os.path.join(ROOT, 'presets', k, 'record.json')))
-            t = open(os.path.join(src, 'engine.lua')).read()
-            num = lambda n: int(float(re.search(n + r' = ([0-9.]+)', t).group(1)))
-            cars[k] = dict(name=NAMES[k], cylinders=rj['cylinders'], layout=rj['layout'], idle=num('idle'), limiter=num('limiter'), cruise=num('cruise'))
+            info = car_info(k, src)
+            car_thumb(os.path.join(d, k, 'thumb.webp'), k, info, accent)
+            meta = {kk: info[kk] for kk in ('cylinders', 'layout', 'idle', 'limiter', 'cruise')}
+            meta['api'] = 1
+            items.append({"id": k, "name": NAMES[k], "thumb": k + "/thumb.webp", "entry": k + "/engine.lua", "meta": meta})
             lic += ['== %s (%s) ==' % (NAMES[k], k), open(os.path.join(ROOT, 'presets', k, 'README.md')).read().strip(), '']
         open(os.path.join(d, 'licenses', 'SOURCES.txt'), 'w').write('\n'.join(lic))
         shutil.copy(os.path.join(ROOT, 'LICENSE'), os.path.join(d, 'licenses', 'LICENSE_engine-sim.txt'))
-        m = {"format": 1, "type": "resource", "id": pid, "name": title, "author": "晴空", "version": ver, "min_app": 313,
-             "provides": ["engine"], "meta": {"engine": {"api": 1, "cars": cars}}, "thumb": "thumb.webp",
+        m = {"format": 1, "type": "resource", "id": pid, "name": title, "author": "晴空", "version": ver, "min_app": 314,
+             "provides": ["engine"], "items": {"engine": items}, "thumb": "thumb.webp",
              "licenses": ["licenses/SOURCES.txt", "licenses/LICENSE_engine-sim.txt"],
-             "description": "%s：%s。engine-sim 模拟、和图形版一致的分层声浪素材，给仪表盘等用到「声浪」的动画用（在动画的参数菜单「声浪」里选车型）。" % (desc, '、'.join(NAMES[k] for k in keys))}
+             "description": "包含 4 款声浪：%s。%s。engine-sim 模拟、和图形版一致的分层声浪素材；装好以后在仪表盘等动画的参数菜单「声浪」里一款一格选。" % ('、'.join(NAMES[k] for k in keys), desc)}
         json.dump(m, open(os.path.join(d, 'manifest.json'), 'w'), ensure_ascii=False, indent=1)
         W, H = 640, 360
         im = Image.new('RGB', (W, H), (14, 16, 22))
@@ -52,11 +92,19 @@ def main():
             g.line([(0, i), (W, i)], fill=(14 + i // 24, 16 + i // 30, 26 + i // 14))
         fb, fr = ImageFont.truetype(FONT % 'Bold', 44), ImageFont.truetype(FONT % 'Regular', 26)
         g.text((36, 30), title, font=fb, fill=(240, 240, 240))
-        g.rectangle([36, 96, 180, 100], fill=(255, 140, 40) if 'high' in pid else (90, 180, 255))
+        g.rectangle([36, 96, 180, 100], fill=accent)
         for j, k in enumerate(keys):
             g.text((40, 126 + j * 52), '● ' + NAMES[k], font=fr, fill=(215, 220, 230))
         im.save(os.path.join(d, 'thumb.webp'), quality=90)
         print(pid, keys)
+    # 仪表盘自带的 LFA：缩略图 + 自带项（打印出来给 manifest 用）
+    if len(sys.argv) > 3:
+        dash = sys.argv[3]
+        info = car_info('lfa', os.path.join(ROOT, 'out', 'lfa'))
+        car_thumb(os.path.join(dash, 'engine', 'lfa', 'thumb.webp'), 'lfa', info, (230, 60, 60))
+        meta = {kk: info[kk] for kk in ('cylinders', 'layout', 'idle', 'limiter', 'cruise')}
+        meta['api'] = 1
+        print(json.dumps({"id": "lfa", "name": NAMES['lfa'], "thumb": "engine/lfa/thumb.webp", "entry": "engine/lfa/engine.lua", "meta": meta}, ensure_ascii=False))
 
 
 if __name__ == '__main__':

@@ -6,7 +6,7 @@
 --
 -- 用法：
 --   local ES = require("lib/enginesound")
---   local e = ES.new(ctx, ES.bundled("lfa") 或 ES.fromRes(r, "emira"), opts, onReady)   -- 后台一批解码（r313 loadSounds）
+--   local e = ES.new(ctx, ES.fromItem(qk.res.item("engine", config.snd)), opts, onReady)   -- 后台一批解码（r313 loadSounds）
 --   e:start()                               -- 点火（播起动声，接怠速）
 --   每帧 e:update(dt, { rpm =, pedal =, mode = "run" | "idle" | "limiter" | "off", lift = 松油门那一下 })
 --   e:dispose()（淡出）→ 0.3 秒后 e:release()（放掉素材，马上退出声音预算）
@@ -52,16 +52,11 @@ function M.torque(def, rpm, pedal)
     return ta + (tb - ta) * w
 end
 
--- 找车型的素材：src = { def = engine.lua 的表, path = function(文件名) return 能交给 loadSounds 的路径 end, key = }
---   包里自带的（engine/<key>/）：M.bundled("lfa")
---   资源包里的（r313 起；一个资源包可以放几款车，<key>/engine.lua + <key>/*.flac，meta.engine.cars 列出有哪几款）：M.fromRes(r, key)
-function M.bundled(key)
-    local base = "engine/" .. key .. "/"
-    return {key = key, def = require(base .. "engine"), path = function(f) return base .. f end}
-end
-function M.fromRes(r, key)
-    local def = r:require(key .. "/engine")
-    return {key = key, def = def, res = r.id, path = function(f) return r:path(key .. "/" .. f) end}
+-- 车型的素材（r314）：it = qk.res.item("engine", 全名)——自带的（"@self/lfa"）和资源包里的（"engine_set_low/emira"）一个写法。
+-- it:require() 载入这一款的 engine.lua（纯数据），it:path(文件名) 从这一款的目录算
+function M.fromItem(it)
+    return {key = it.id, full = it.full, version = it.version, def = it:require(), res = it.packId,
+            path = function(f) return it:path(f) end}
 end
 
 -- 建好就返回；素材在后台一批解码（ctx:loadSounds，r313），解完才出声。在那之前 update / start 都只是记下来。
