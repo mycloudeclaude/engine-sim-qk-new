@@ -11,16 +11,6 @@ if (ES_HEADLESS)
     add_compile_definitions(ATG_ENGINE_SIM_HEADLESS)
 endif (ES_HEADLESS)
 
-if (MSVC)
-    # 晴空：源码里有中文注释（UTF-8 无 BOM），中文 Windows 默认按 GBK 读会出错
-    add_compile_options(/utf-8)
-endif ()
-
-if (NOT MSVC)
-    # 子模块是按 MSVC 写的；clang 加上兼容头就能编（GCC 不接受类里的显式特化，用 clang）
-    add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/qk_portability.h)
-    add_compile_options(-Wno-everything -fdelayed-template-parsing -fms-extensions)
-endif ()
 
 if (DTV)
     add_compile_definitions(ATG_ENGINE_SIM_VIDEO_CAPTURE)
@@ -39,6 +29,18 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "cmake")
 
 project(engine-sim)
+
+# 晴空：project() 之后 MSVC 才有值
+if (MSVC)
+    # 晴空：源码里有中文注释（UTF-8 无 BOM），中文 Windows 默认按 GBK 读会出错
+    add_compile_options(/utf-8)
+endif ()
+
+if (NOT MSVC)
+    # 子模块是按 MSVC 写的；clang 加上兼容头就能编（GCC 不接受类里的显式特化，用 clang）
+    add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/qk_portability.h)
+    add_compile_options(-Wno-everything -fdelayed-template-parsing -fms-extensions)
+endif ()
 
 set(CMAKE_CXX_STANDARD 17)
 
