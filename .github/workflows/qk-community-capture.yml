@@ -25,6 +25,9 @@ jobs:
           Start-Service Audiosrv
           Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile Scream4.0.zip
           Expand-Archive Scream4.0.zip -DestinationPath Scream
+          # Scream 4.0 是交叉签名的老式驱动：新系统要加这个注册表值才允许装（Scream 的 README 的 Workaround #2）
+          New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -Force | Out-Null
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -Name UpgradedSystem -PropertyType DWord -Value 1 -Force | Out-Null
           $d = "Scream\Install\driver\x64"
           foreach ($f in @("$d\Scream.sys", "$d\scream.cat")) {
             $cert = (Get-AuthenticodeSignature $f).SignerCertificate
