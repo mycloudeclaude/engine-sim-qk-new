@@ -7,6 +7,9 @@ on:
     branches: [ "main", "qk/recorder" ]
     paths: [ "src/**", "include/**", "scripting/**", "es/**", "CMakeLists.txt", ".github/workflows/qk-windows-gui.yml" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-2022
@@ -71,7 +74,14 @@ jobs:
           按键和原版一样：S 起动机、Q/W/E/R 油门、D 测功机、H 定速、空格细调……
           "@ | Out-File -Encoding utf8 "$o\说明.txt"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: engine-sim-qk-windows
-          path: engine-sim-qk
+      # Actions 的 artifact 空间满了：放到 Releases（不占 artifact 配额），每次编一个预发布
+      - name: 发到 Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path engine-sim-qk -DestinationPath engine-sim-qk-windows.zip
+          $tag = "qk-gui-${{ github.run_number }}"
+          gh release create $tag engine-sim-qk-windows.zip --prerelease --target ${{ github.sha }} `
+            --title "engine-sim-qk 图形版 #${{ github.run_number }}" `
+            --notes "物理和晴空声浪录音一样（开源版 + 0.1.14a 兼容层）。解压后把 .mr 拖到 bin\engine-sim-app.exe 上。"
