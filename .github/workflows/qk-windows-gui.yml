@@ -21,15 +21,13 @@ jobs:
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install sdl2:x64-windows sdl2-image:x64-windows
           "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      # piranha 用了 boost::filesystem 的老接口（is_complete），新 boost 删了：和原版 CI 一样用 1.78
-      - name: boost 1.78
-        id: boost
-        uses: MarkusJx/install-boost@v2.4.5
-        with:
-          boost_version: 1.78.0
-          platform_version: 2022
-          toolset: msvc
-          link: static
+      # piranha 用了 boost::filesystem 的老接口 is_complete()，新 boost 删了；同义的新接口是 is_absolute()（子模块不改，只在 CI 里替换）
+      - name: boost-filesystem + 补 piranha 的老接口
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install boost-filesystem:x64-windows
+          $f = "dependencies\submodules\piranha\src\path.cpp"
+          (Get-Content $f) -replace 'is_complete\(\)', 'is_absolute()' | Set-Content $f
 
       - name: flex / bison
         shell: pwsh
@@ -43,7 +41,6 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DSDL2_DIR="$inst" -DSDL2_IMAGE_DIR="$inst" -DSDL2_PATH="$inst" -DSDL2_IMAGE_PATH="$inst" `
-            -DBOOST_ROOT="${{ steps.boost.outputs.BOOST_ROOT }}" -DBoost_NO_SYSTEM_PATHS=ON `
             -DFLEX_EXECUTABLE="C:\ProgramData\chocolatey\bin\win_flex.exe" -DBISON_EXECUTABLE="C:\ProgramData\chocolatey\bin\win_bison.exe" `
             -DDISCORD_ENABLED=OFF -DDTV=OFF -DPIRANHA_ENABLED=ON
 
