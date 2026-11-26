@@ -155,6 +155,26 @@ def main():
         events.append([round(t, 3), what])
         print(f"{t:8.2f}s  {what}", flush=True)
 
+    if os.environ.get("QK_DIAG"):
+        # 诊断：只启动、等 15 秒，看程序还活着没有（退出码）、截图
+        proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"), env=env)
+        for k in range(15):
+            time.sleep(1)
+            if proc.poll() is not None:
+                break
+        ImageGrab.grab().save(os.path.join(out, "diag.png"))
+        code = proc.poll()
+        print("DIAG alive" if code is None else "DIAG exited with code %d (0x%08X)" % (code, code & 0xffffffff), flush=True)
+        for f in ("error_log.log", "log.txt"):
+            pth = os.path.join(root, "bin", f)
+            if os.path.exists(pth):
+                print("----", f, "\n", open(pth, errors="replace").read()[-3000:], flush=True)
+        if code is None:
+            proc.kill()
+        if os.path.exists(env["QK_DS_OUT"] + ".json"):
+            print("dsound json:", open(env["QK_DS_OUT"] + ".json").read(), flush=True)
+        return
+
     ev("launch")
     proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"), env=env)
     hwnd = None

@@ -41,7 +41,16 @@ jobs:
         shell: pwsh
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
+          Write-Host "=== 诊断 1：不放假 dsound.dll"
+          $env:QK_DIAG = "1"
+          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_plain
+          Write-Host "=== 诊断 2：放假 dsound.dll"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
+          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_dll
+          Remove-Item Env:QK_DIAG
+          New-Item -ItemType Directory -Force capture_out | Out-Null
+          Copy-Item diag_plain\diag.png capture_out\diag_plain.png -ErrorAction SilentlyContinue
+          Copy-Item diag_dll\diag.png capture_out\diag_dll.png -ErrorAction SilentlyContinue
           $env:QK_DS_SPEED = "1"
           python tools\capture\community_capture.py $root presets\f136e\engine.mr capture_out
           Get-ChildItem capture_out
