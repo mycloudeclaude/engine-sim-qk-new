@@ -1,5 +1,9 @@
 #include "../include/engine_sim_application.h"
 
+#include <fstream>
+#include <iterator>
+#include <cstdio>
+
 #include "../include/piston_object.h"
 #include "../include/connecting_rod_object.h"
 #include "../include/constants.h"
@@ -24,6 +28,7 @@
 #include "../discord/Discord.h"
 #endif
 
+std::string EngineSimApplication::s_qkScript;
 std::string EngineSimApplication::s_buildVersion = "0.1.12a";
 
 EngineSimApplication::EngineSimApplication() {
@@ -108,7 +113,9 @@ void EngineSimApplication::initialize(void *instance, ysContextObject::DeviceAPI
     m_engine.GetConsole()->SetDefaultFontDirectory(enginePath + "/fonts/");
 
     const std::string shaderPath = enginePath + "/shaders/";
-    const std::string winTitle = "Engine Sim | AngeTheGreat | v" + s_buildVersion;
+    const std::string winTitle = "Engine Sim | AngeTheGreat | v" + s_buildVersion
+        + " | engine-sim-qk (open-source physics + 0.1.14a compat = same as Qingkong recordings)"
+        + (s_qkScript.empty() ? std::string() : " | " + s_qkScript);
     dbasic::DeltaEngine::GameEngineSettings settings;
     settings.API = api;
     settings.DepthBuffer = false;
@@ -624,7 +631,26 @@ void EngineSimApplication::loadScript() {
 #ifdef ATG_ENGINE_SIM_PIRANHA_ENABLED
     es_script::Compiler compiler;
     compiler.initialize();
-    const bool compiled = compiler.compile("../assets/main.mr");
+    // 晴空：拖到 exe 上的脚本（0.1.14a 的写法也行，es/ 里有兼容层）。和 es-record 一样，CRLF 的先转一份 LF 副本再编译
+    std::string script = s_qkScript.empty() ? std::string("../assets/main.mr") : s_qkScript;
+    std::string lfCopy;
+    if (!s_qkScript.empty()) {
+        std::ifstream in(script, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (text.find('\r') != std::string::npos) {
+            std::string t;
+            for (char c : text) if (c != '\r') t.push_back(c);
+            const size_t slash = script.find_last_of("/\\");
+            const std::string dir = slash == std::string::npos ? "" : script.substr(0, slash + 1);
+            const std::string base = slash == std::string::npos ? script : script.substr(slash + 1);
+            lfCopy = dir + ".qk_lf_" + base;
+            std::ofstream out(lfCopy, std::ios::binary);
+            out << t;
+            script = lfCopy;
+        }
+    }
+    const bool compiled = compiler.compile(script.c_str());
+    if (!lfCopy.empty()) std::remove(lfCopy.c_str());
     if (compiled) {
         const es_script::Compiler::Output output = compiler.execute();
         configure(output.applicationSettings);

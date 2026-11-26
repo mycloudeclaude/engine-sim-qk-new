@@ -33,6 +33,11 @@ class EngineSimApplication {
         static std::string s_buildVersion;
 
     public:
+        // 晴空：要载入的脚本（拖到 exe 上 / 命令行第一个参数）；空 = ../assets/main.mr（原版的行为）
+        static std::string s_qkScript;
+    private:
+
+    public:
         EngineSimApplication();
         virtual ~EngineSimApplication();
 
