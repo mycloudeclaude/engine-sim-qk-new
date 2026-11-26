@@ -70,14 +70,33 @@ end
 
 -- 自动换挡（按车速，像自动挡）：轻油门在 F..F×Q 之间换（F 随换挡风格放大）；油门越深升挡越晚（全油门顶到限速器前一点）；
 -- 转速掉到 F 以下且低一挡不会超过升挡点就降挡；中等油门要加速时降一挡；深踩 0.3 秒 kickdown
+-- 这个换挡风格下轻油门的转速范围 F … U
+function V:band()
+    local F = self.car.cruise * (STYLE[self.shiftMode] or 1)
+    F = math.min(F, (self.def.limiter * 0.75) / V.Q)
+    return F, F * V.Q
+end
+
+-- 按车速直接选挡（刚换车型、刚开始算时用：不从 1 挡一挡一挡往上爬，免得一下子超过断油转速）
+function V:pickGear(v)
+    local _, U = self:band()
+    for g = 1, #self.car.gears do
+        if self:wheelRpm(v, g) <= U then return g end
+    end
+    return #self.car.gears
+end
+
 function V:autoShift(dt)
     local c, d = self.car, self.def
     self.hold = self.hold - dt
-    if self.gear < 1 or self.shiftT > 0 or self.hold > 0 then return end
+    if self.gear < 1 or self.shiftT > 0 then return end
+    if self.gear < #c.gears and self:wheelRpm(self.v, self.gear) > d.limiter * 0.99 then
+        self:shift(self.gear + 1)          -- 车轮已经要把发动机拖过断油转速了：马上升挡，不等 hold
+        return
+    end
+    if self.hold > 0 then return end
     local p = self.pedalIn
-    local F = c.cruise * (STYLE[self.shiftMode] or 1)
-    F = math.min(F, (d.limiter * 0.75) / V.Q)
-    local U = F * V.Q
+    local F, U = self:band()
     local upAt = U + (d.limiter * 0.96 - U) * clamp((p - 0.15) / 0.5, 0, 1) ^ 1.2
     local r = self:wheelRpm(self.v, self.gear)
     if p > 0.9 then self.deepT = (self.deepT or 0) + dt else self.deepT = 0 end
@@ -105,7 +124,10 @@ function V:engineRpmInGear(dt)
     local d = self.def
     local wr = self:wheelRpm(self.v, self.gear)
     if self.gear == 1 then
-        local launch = d.idle + 0.33 * (d.limiter - d.idle) * clamp(self.pedalIn * 2.5, 0, 1)   -- 起步转速
+        -- 起步转速：轻踩到舒服的巡航转速 F 为止；踩过一半才往上加到 怠速 + 33% 转速范围（F1 这种怠速高、转速范围大的，轻踩起步不再一下冲到八九千转）
+        local F = self:band()
+        local hi = math.max(F, d.idle + 0.33 * (d.limiter - d.idle))
+        local launch = d.idle + (F - d.idle) * clamp(self.pedalIn * 2.5, 0, 1) + (hi - F) * clamp((self.pedalIn - 0.5) / 0.5, 0, 1)
         if wr < launch then
             return wr + (launch - wr) * clamp(1 - self.v / 6, 0, 1)
         end
@@ -171,15 +193,15 @@ function V:stepSim(dt, pedal, brake)
         liftCheck(self, dt)
         return
     end
-    if self.gear == 0 then self:shift(1); self.shiftT = 0 end
+    if self.gear == 0 then self:shift(self.v > 3 and self:pickGear(self.v) or 1); self.shiftT = 0 end
 
     self:autoShift(dt)
     local locked = true
     local T
     if self.shiftT > 0 then
-        -- 换挡中：断油，转速滑到新挡
+        -- 换挡中：声音按断油（松一下），车照样有七成的力往前推（自动挡换挡时扭矩不会完全断开，加速只是变小，不会变成减速）
         self.pedal = 0
-        T = 0
+        T = 0.7 * math.max(0, ES.torque(d, self.rpm, self.pedalIn))
         local target = self:engineRpmInGear(dt)
         self.rpm = self.rpm + (target - self.rpm) * math.min(1, dt / (c.shift * 0.4))
     else
@@ -230,7 +252,7 @@ function V:stepDrive(dt, v, accG)
         self.mode = self.stopMode == "idle" and "idle" or "off"
         return
     end
-    if self.gear == 0 then self.gear = 1 end
+    if self.gear == 0 then self.gear = v > 3 and self:pickGear(v) or 1 end
 
     -- 需要的驱动力 = 质量 × 加速度 × 灵敏度 + 风阻滚阻 → 需要的发动机扭矩 → 反查扭矩表得到油门
     self:autoShift(dt)

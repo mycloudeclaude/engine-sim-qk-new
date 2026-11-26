@@ -164,9 +164,12 @@ function M:start()
     g.gain.value = 1
     s:connect(g)
     g:connect(self.out)
-    s:start(t)
+    -- 起动声 = 起动机转（engine-sim 里很小声，有的车要转两三秒）+ 着车 + 1.5 秒怠速。
+    -- 起动机那段只留最后 0.7 秒，切车型时每台都能马上听到「转两下、着车」（录音本身不改，只是从中间开始放）
+    local skip = math.max(0, self.def.startIdleAt - 1.5 - 0.7)
+    s:start(t, skip)
     self.startSrc = s
-    self.startUntil = t + self.def.startIdleAt
+    self.startUntil = t + self.def.startIdleAt - skip
     self.out.gain:cancelScheduledValues(t)
     self.out.gain:setValueAtTime(1, t)
 end

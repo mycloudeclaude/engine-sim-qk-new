@@ -126,5 +126,6 @@
     "grip": 1.4
   },
   "cylinders": 12,
-  "layout": "mid"
+  "layout": "mid",
+  "cruise_rpm": 5000
 }
