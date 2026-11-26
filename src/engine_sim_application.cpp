@@ -3,6 +3,24 @@
 #include <fstream>
 #include <iterator>
 #include <cstdio>
+#include <cstdarg>
+#include <chrono>
+
+// 晴空：诊断日志（exe 旁边的 qk_gui_log.txt）：载入脚本、建模拟、头几帧各用了多久，卡住时看最后一行停在哪
+static void qkLog(const char *fmt, ...) {
+    static FILE *f = std::fopen("qk_gui_log.txt", "w");
+    static const auto t0 = std::chrono::steady_clock::now();
+    if (f == nullptr) return;
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(f, "%9.1f ms  ", ms);
+    va_list ap;
+    va_start(ap, fmt);
+    std::vfprintf(f, fmt, ap);
+    va_end(ap);
+    std::fputc('\n', f);
+    std::fflush(f);
+}
+static int s_qkFrame = 0;
 
 #include "../include/piston_object.h"
 #include "../include/connecting_rod_object.h"
@@ -94,6 +112,7 @@ EngineSimApplication::~EngineSimApplication() {
 }
 
 void EngineSimApplication::initialize(void *instance, ysContextObject::DeviceAPI api) {
+    qkLog("initialize (window, DirectX 11)");
     dbasic::Path modulePath = dbasic::GetModulePath();
     dbasic::Path confPath = modulePath.Append("delta.conf");
 
@@ -248,6 +267,11 @@ void EngineSimApplication::process(float frame_dt) {
     }
 
     auto proc_t1 = std::chrono::steady_clock::now();
+    ++s_qkFrame;
+    if (s_qkFrame <= 30 || s_qkFrame % 300 == 0) {
+        qkLog("frame %d: %d sim steps in %.1f ms (frame dt %.1f ms, fps %.1f)", s_qkFrame, iterationCount,
+            std::chrono::duration<double, std::milli>(proc_t1 - proc_t0).count(), frame_dt * 1000.0, m_engine.GetAverageFramerate());
+    }
 
     m_simulator->endFrame();
 
@@ -352,7 +376,9 @@ float EngineSimApplication::unitsToPixels(float units) const {
 }
 
 void EngineSimApplication::run() {
+    int qkLoop = 0;
     while (true) {
+        if (++qkLoop <= 5) qkLog("main loop %d begin", qkLoop);
         m_engine.StartFrame();
 
         if (!m_engine.IsOpen()) break;
@@ -472,7 +498,9 @@ void EngineSimApplication::loadEngine(
     m_vehicle = vehicle;
     m_transmission = transmission;
 
+    qkLog("createSimulator begin");
     m_simulator = engine->createSimulator(vehicle, transmission);
+    qkLog("createSimulator end");
 
     if (engine == nullptr || vehicle == nullptr || transmission == nullptr) {
         m_iceEngine = nullptr;
@@ -481,7 +509,9 @@ void EngineSimApplication::loadEngine(
         return;
     }
 
+    qkLog("createObjects begin: %d cylinders, %d banks, %d exhausts, sim %.0f Hz", engine->getCylinderCount(), engine->getCylinderBankCount(), engine->getExhaustSystemCount(), engine->getSimulationFrequency());
     createObjects(engine);
+    qkLog("createObjects end");
 
     m_viewParameters.Layer1 = engine->getMaxDepth();
     engine->calculateDisplacement();
@@ -499,6 +529,7 @@ void EngineSimApplication::loadEngine(
         ImpulseResponse *response = engine->getExhaustSystem(i)->getImpulseResponse();
 
         ysWindowsAudioWaveFile waveFile;
+        qkLog("impulse response %d: %s", i, response->getFilename().c_str());
         waveFile.OpenFile(response->getFilename().c_str());
         waveFile.InitializeInternalBuffer(waveFile.GetSampleCount());
         waveFile.FillBuffer(0);
@@ -515,6 +546,7 @@ void EngineSimApplication::loadEngine(
     }
 
     m_simulator->startAudioRenderingThread();
+    qkLog("audio thread started");
 }
 
 void EngineSimApplication::drawGenerated(
@@ -624,6 +656,7 @@ const SimulationObject::ViewParameters &
 }
 
 void EngineSimApplication::loadScript() {
+    qkLog("loadScript: %s", s_qkScript.empty() ? "../assets/main.mr" : s_qkScript.c_str());
     Engine *engine = nullptr;
     Vehicle *vehicle = nullptr;
     Transmission *transmission = nullptr;
@@ -649,10 +682,14 @@ void EngineSimApplication::loadScript() {
             script = lfCopy;
         }
     }
+    qkLog("compile begin: %s (lf copy: %s)", script.c_str(), lfCopy.empty() ? "no" : "yes");
     const bool compiled = compiler.compile(script.c_str());
     if (!lfCopy.empty()) std::remove(lfCopy.c_str());
+    qkLog("compile end: %s", compiled ? "ok" : "FAILED (see error_log.log)");
     if (compiled) {
+        qkLog("execute begin");
         const es_script::Compiler::Output output = compiler.execute();
+        qkLog("execute end: engine=%p vehicle=%p transmission=%p", (void *)output.engine, (void *)output.vehicle, (void *)output.transmission);
         configure(output.applicationSettings);
 
         engine = output.engine;
