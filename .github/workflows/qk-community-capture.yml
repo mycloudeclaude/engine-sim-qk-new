@@ -13,6 +13,7 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -24,14 +25,17 @@ jobs:
           Start-Service Audiosrv
           Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile Scream4.0.zip
           Expand-Archive Scream4.0.zip -DestinationPath Scream
-          $sys = Get-ChildItem -Recurse Scream -Filter Scream.sys | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
-          $cert = (Get-AuthenticodeSignature $sys.FullName).SignerCertificate
-          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new("TrustedPublisher", "LocalMachine")
-          $store.Open("ReadWrite"); $store.Add($cert); $store.Close()
-          $devcon = Get-ChildItem -Recurse Scream -Filter devcon*x64*.exe | Select-Object -First 1
-          Push-Location $sys.DirectoryName
-          & $devcon.FullName install Scream.inf *Scream
-          Pop-Location
+          $d = "Scream\Install\driver\x64"
+          foreach ($f in @("$d\Scream.sys", "$d\scream.cat")) {
+            $cert = (Get-AuthenticodeSignature $f).SignerCertificate
+            Write-Host "$f signer: $($cert.Subject)"
+            foreach ($st in @("TrustedPublisher", "Root")) {
+              $store = [System.Security.Cryptography.X509Certificates.X509Store]::new($st, "LocalMachine")
+              $store.Open("ReadWrite"); $store.Add($cert); $store.Close()
+            }
+          }
+          $p = Start-Process -FilePath "Scream\Install\helpers\devcon-x64.exe" -ArgumentList "install", "$d\Scream.inf", "*Scream" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(180000)) { Write-Host "devcon 超时"; $p.Kill() } else { Write-Host "devcon exit $($p.ExitCode)" }
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
 
