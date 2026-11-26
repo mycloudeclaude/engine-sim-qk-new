@@ -53,6 +53,15 @@ jobs:
           Write-Host "=== 诊断 2：假 d3d11.dll + 假 dsound.dll"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_dll
+          Write-Host "=== 调试器里跑一次，看崩在哪"
+          $cdb = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($cdb) {
+            Push-Location "$root\bin"
+            $p = Start-Process -FilePath $cdb.FullName -ArgumentList '-c "g;.lastevent;r;k 40;lm;q"', 'engine-sim-app.exe' -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\cdb.txt"
+            if (-not $p.WaitForExit(90000)) { $p.Kill() }
+            Pop-Location
+            Get-Content "$env:RUNNER_TEMP\cdb.txt" | Select-Object -Last 120
+          } else { Write-Host "没有 cdb" }
           Write-Host "=== 崩溃记录（应用程序日志 1000）"
           Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
           Write-Host "=== 显卡"
