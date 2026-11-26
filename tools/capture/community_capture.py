@@ -136,7 +136,7 @@ DEFAULT_PLAN = [
 
 def main():
     root, script, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    plan = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else DEFAULT_PLAN
+    plan = json.load(open(sys.argv[4])) if len(sys.argv) > 4 and sys.argv[4] else DEFAULT_PLAN
     os.makedirs(os.path.join(out, "shots"), exist_ok=True)
     dst = os.path.join(root, "assets", "engines", "qk")
     os.makedirs(dst, exist_ok=True)
@@ -206,6 +206,7 @@ def main():
 
     speed = float(env.get("QK_DS_SPEED", "1"))
     k = 1.0 / speed
+    dyno_state, fine_state = {}, {"t": 0.0}
     for step in plan:
         op = step[0]
         focus(hwnd)
@@ -229,6 +230,40 @@ def main():
             for _ in range(abs(step[1])):
                 wheel(120 if step[1] > 0 else -120); time.sleep(0.06)
             key("G", up=True); ev(f"dyno steps {step[1]}")
+        elif op == "dyno_set":
+            # 测功机定速：社区版只能 G + 滚轮一格 ±100 转（dyno_hold_step），范围 1000 转 … redline；先压到最低再往上数
+            want = int(step[1])
+            if dyno_state.get("rpm") is None:
+                key("G"); time.sleep(0.1)
+                for _ in range(120):
+                    wheel(-120); time.sleep(0.03)
+                key("G", up=True)
+                dyno_state["rpm"] = 1000
+            n = (want - dyno_state["rpm"]) // 100
+            if n:
+                key("G"); time.sleep(0.1)
+                for _ in range(abs(n)):
+                    wheel(120 if n > 0 else -120); time.sleep(0.03)
+                key("G", up=True)
+                dyno_state["rpm"] += n * 100
+            ev(f"dyno {dyno_state['rpm']}")
+        elif op == "fine_on":
+            key("SPACE"); fine_state["t"] = 0.0; time.sleep(0.1); ev("fine on")
+        elif op == "fine_off":
+            key("SPACE", up=True); ev("fine off")
+        elif op == "fine_set":
+            # 空格一直按着；滚轮 1 个单位 = 0.0001 油门（社区版 speed control）
+            units = int(round((step[1] - fine_state["t"]) / 0.0001))
+            if units:
+                wheel(units)
+            fine_state["t"] += units * 0.0001
+            ev(f"throttle {fine_state['t']:.4f}")
+        elif op == "seg":
+            # ["seg", 名字, 稳定秒数, 录的秒数]：等稳定，再标出要剪的那一段
+            time.sleep(step[2] * k)
+            ev("seg_start " + step[1])
+            time.sleep(step[3] * k)
+            ev("seg_end " + step[1])
         elif op == "fine":
             # 空格按住 = 细调模式（松开空格油门就回 0）；滚轮 1 个单位 = 0.0001
             target, secs = step[1], step[2]

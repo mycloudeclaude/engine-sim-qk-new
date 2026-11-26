@@ -126,5 +126,6 @@
     "grip": 0.75
   },
   "cylinders": 8,
-  "layout": "mid"
+  "layout": "mid",
+  "dyno_max": 8500
 }

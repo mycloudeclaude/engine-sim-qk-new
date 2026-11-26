@@ -4,6 +4,12 @@ name: qk-community-capture
 on:
   workflow_dispatch:
     inputs:
+      preset:
+        description: "presets 下的车型 id"
+        default: "f136e"
+      study:
+        description: "顺便录油门档位研究（3 个转速 × 12 档）"
+        default: "yes"
       speed:
         description: "播放指针速度（机器慢就放慢，程序的模拟跟着慢）"
         default: "0.1"
@@ -17,7 +23,7 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +49,7 @@ jobs:
         shell: pwsh
         run: Expand-Archive third_party\engine-sim-v0.1.14a.zip -DestinationPath es14
 
-      - name: 录（F136E）
+      - name: 录（社区版）
         shell: pwsh
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
@@ -51,7 +57,13 @@ jobs:
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           New-Item -ItemType Directory -Force capture_out | Out-Null
           $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
-          python tools\capture\community_capture.py $root presets\f136e\engine.mr capture_out
+          $preset = "${{ inputs.preset || 'f136e' }}"
+          $study = if ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
+          python tools\capture\make_capture_job.py presets\$preset job.json $study
+          if ("${{ github.event_name }}" -eq "push") { Remove-Item job.json }   # 推代码时只跑短的试验计划
+          $plan = if (Test-Path job.json) { "job.json" } else { "" }
+          python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out $plan
+          Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue
           Get-ChildItem capture_out
 
       - name: 发到 Releases
@@ -62,5 +74,5 @@ jobs:
         run: |
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
-            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录试验 #${{ github.run_number }}" --notes "F136E：capture.wav（假 dsound.dll 内录）+ events.json + 截图"
+            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}（${{ inputs.preset || 'f136e' }}）" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
           }
