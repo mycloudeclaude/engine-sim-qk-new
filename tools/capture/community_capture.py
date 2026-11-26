@@ -123,6 +123,7 @@ def raw_to_wav(raw, info_path, wav_path):
 # 这里的按键时长也按同样的比例放长（墙上时间 = 模拟时间 / 速度）
 DEFAULT_PLAN = [
     ["wait", 3], ["shot"],
+    ["mark", "ignition on"], ["tap", "A"], ["wait", 1],
     ["hold", "S", 3.0], ["mark", "idle"], ["wait", 12],
     ["mark", "W 0.1"], ["hold", "W", 6.0], ["wait", 4],
     ["mark", "R 1.0 (limiter)"], ["hold", "R", 3.0], ["wait", 5],
