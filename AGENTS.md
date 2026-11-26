@@ -95,10 +95,13 @@
 ## 六、车机运行时要知道的
 
 - 需要引擎补的能力写在 `docs/晴空引擎需求_声浪.md`（释放声音、分层播放器多组、公共模块、异步载入、车上真实油门等）。
-- 只载入选中的那一台；换车型时旧的淡出、断开、放掉引用，等 Lua 回收以后引擎才把解码的声音退出预算。
-  包里拿不到 `collectgarbage`，现在是「载入失败 → 每秒重试 + 造点垃圾催回收」，1 GB 车机换车型要 1–2 秒才出声。
-  **正式解决要引擎加一个释放接口**（例如 `AudioBuffer:release()`，或 loadSound 超预算时先做一次完整回收再判断）。
-- pack.py 会提醒「全解码约 87 MB」——那是所有车型加起来，同一时刻只有一台在内存里。
+- **分包（r313 起，所有者 2026-11-25 定）**：仪表盘只自带雷克萨斯 LFA（`engine/lfa/`）；另外 8 款按巡航转速分两个资源包
+  `engine_set_low`（G63、M177、Emira、60° V6）、`engine_set_high`（AE86、CC850、水平对置 4 缸、F1 V12），`provides: ["engine"]`，
+  `meta.engine = {api: 1, cars: {key: {...}}}`，文件放 `<key>/`。用 `tools/es-record/make_res_packs.py 目录` 生成，再用晴空的 `pack.py` 出 zip + SQL。
+  仪表盘的「声浪」是固定的车型列表（不是 resource 控件，因为一个资源包里有四款）；选的车型没装时先放 LFA，装好后 `res.on` 换回来。
+- 只载入选中的那一台；素材是 16 位存（r313，一台 13–20 MB）。换车型：旧的淡出 0.3 秒 → `buf:release()`（马上退出预算）→ `ctx:loadSounds` 后台一批解码，解完才点火出声。
+  不再「造垃圾催回收」。调试：`--config snd_debug=1` 每 2 秒打一行 `SNDSTAT`（`ctx:stats()`：late / gaps / xrun / stalls）。
+- 资源包的 `size_decoded_mb` 是四款加起来（约 62 MB），同一时刻只有一款在内存里。
 
 ## 六·五、开车时的换挡、油门、声场（所有者 2026-11-25 定）
 
