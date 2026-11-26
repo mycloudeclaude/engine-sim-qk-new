@@ -119,6 +119,8 @@ def raw_to_wav(raw, info_path, wav_path):
     return info
 
 
+# 时间都是「模拟里的秒」；机器慢（GitHub 的机器没显卡，画面只有 4–5 帧）时 QK_DS_SPEED 放慢播放指针，程序的模拟跟着慢，
+# 这里的按键时长也按同样的比例放长（墙上时间 = 模拟时间 / 速度）
 DEFAULT_PLAN = [
     ["wait", 3], ["shot"],
     ["hold", "S", 3.0], ["mark", "idle"], ["wait", 12],
@@ -197,15 +199,17 @@ def main():
             except Exception as e:
                 print("shot failed", e, flush=True)
             shot_n[0] += 1
-            time.sleep(2.0)
+            time.sleep(2.0 / float(env.get("QK_DS_SPEED", "1")))
 
     threading.Thread(target=shots, daemon=True).start()
 
+    speed = float(env.get("QK_DS_SPEED", "1"))
+    k = 1.0 / speed
     for step in plan:
         op = step[0]
         focus(hwnd)
         if op == "wait":
-            time.sleep(step[1])
+            time.sleep(step[1] * k)
         elif op == "mark":
             ev(step[1])
         elif op == "shot":
@@ -214,7 +218,7 @@ def main():
             key(step[1]); time.sleep(0.08); key(step[1], up=True); ev("tap " + step[1]); time.sleep(0.3)
         elif op == "hold":
             ev("hold " + step[1]); key(step[1])
-            t_end = time.time() + step[2]
+            t_end = time.time() + step[2] * k
             while time.time() < t_end:
                 time.sleep(0.05)
             key(step[1], up=True); ev("release " + step[1])
@@ -229,7 +233,7 @@ def main():
             target, secs = step[1], step[2]
             key("SPACE"); time.sleep(0.1)
             wheel(int(round(target / 0.0001))); ev(f"fine throttle {target}")
-            t_end = time.time() + secs
+            t_end = time.time() + secs * k
             while time.time() < t_end:
                 time.sleep(0.05)
             key("SPACE", up=True); ev("release SPACE")

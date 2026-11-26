@@ -3,6 +3,10 @@
 name: qk-community-capture
 on:
   workflow_dispatch:
+    inputs:
+      speed:
+        description: "播放指针速度（机器慢就放慢，程序的模拟跟着慢）"
+        default: "0.1"
   push:
     branches: [ "main", "qk/recorder" ]
     paths: [ "tools/capture/**", ".github/workflows/qk-community-capture.yml" ]
@@ -13,7 +17,7 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -43,34 +47,10 @@ jobs:
         shell: pwsh
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
-          Write-Host "=== 诊断 1：不放假 dsound.dll"
-          $env:QK_DIAG = "1"
-          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_plain
-          Write-Host "=== 诊断 1b：只放假 d3d11.dll（没显卡时改用 WARP）"
           Copy-Item d3b\Release\d3d11.dll "$root\bin\"
-          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_d3d
-          Get-Content "$root\bin\qk_d3d11_proxy.log" -ErrorAction SilentlyContinue
-          Write-Host "=== 诊断 2：假 d3d11.dll + 假 dsound.dll"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
-          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_dll
-          Write-Host "=== 调试器里跑一次，看崩在哪"
-          $cdb = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($cdb) {
-            Push-Location "$root\bin"
-            $p = Start-Process -FilePath $cdb.FullName -ArgumentList '-c "g;.lastevent;r;k 40;lm;q"', 'engine-sim-app.exe' -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\cdb.txt"
-            if (-not $p.WaitForExit(90000)) { $p.Kill() }
-            Pop-Location
-            Get-Content "$env:RUNNER_TEMP\cdb.txt" | Select-Object -Last 120
-          } else { Write-Host "没有 cdb" }
-          Write-Host "=== 崩溃记录（应用程序日志 1000）"
-          Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
-          Write-Host "=== 显卡"
-          Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion, Status
-          Remove-Item Env:QK_DIAG
           New-Item -ItemType Directory -Force capture_out | Out-Null
-          Copy-Item diag_plain\diag.png capture_out\diag_plain.png -ErrorAction SilentlyContinue
-          Copy-Item diag_dll\diag.png capture_out\diag_dll.png -ErrorAction SilentlyContinue
-          $env:QK_DS_SPEED = "1"
+          $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
           python tools\capture\community_capture.py $root presets\f136e\engine.mr capture_out
           Get-ChildItem capture_out
 
