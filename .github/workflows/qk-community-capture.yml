@@ -47,6 +47,10 @@ jobs:
           Write-Host "=== 诊断 2：放假 dsound.dll"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_dll
+          Write-Host "=== 崩溃记录（应用程序日志 1000）"
+          Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
+          Write-Host "=== 显卡"
+          Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion, Status
           Remove-Item Env:QK_DIAG
           New-Item -ItemType Directory -Force capture_out | Out-Null
           Copy-Item diag_plain\diag.png capture_out\diag_plain.png -ErrorAction SilentlyContinue
