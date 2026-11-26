@@ -1,0 +1,66 @@
+# 晴空试验：在 GitHub 的 Windows 机器上跑社区版 0.1.14a，模拟按键、内录声音，看会不会卡顿 / 爆音。
+# 产物发到 Releases（qk-capture-<编号>）：capture.wav（48 kHz 立体声，loopback 内录）、events.json（每个动作的时刻）、shots/（每 2 秒截图）。
+name: qk-community-capture
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "qk/recorder" ]
+    paths: [ "tools/capture/**", ".github/workflows/qk-community-capture.yml" ]
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # 机器上没有声卡：装 Scream 虚拟声卡（签名驱动），开 Windows 音频服务
+      - name: 虚拟声卡
+        shell: pwsh
+        run: |
+          Set-Service -Name Audiosrv -StartupType Automatic
+          Start-Service Audiosrv
+          Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile Scream4.0.zip
+          Expand-Archive Scream4.0.zip -DestinationPath Scream
+          $sys = Get-ChildItem -Recurse Scream -Filter Scream.sys | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          $cert = (Get-AuthenticodeSignature $sys.FullName).SignerCertificate
+          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new("TrustedPublisher", "LocalMachine")
+          $store.Open("ReadWrite"); $store.Add($cert); $store.Close()
+          $devcon = Get-ChildItem -Recurse Scream -Filter devcon*x64*.exe | Select-Object -First 1
+          Push-Location $sys.DirectoryName
+          & $devcon.FullName install Scream.inf *Scream
+          Pop-Location
+          Start-Sleep 5
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 依赖
+        run: pip install soundcard numpy pillow
+
+      - name: 解压社区版
+        shell: pwsh
+        run: Expand-Archive third_party\engine-sim-v0.1.14a.zip -DestinationPath es14
+
+      - name: 录（F136E）
+        shell: pwsh
+        run: |
+          $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
+          python tools\capture\community_capture.py $root presets\f136e\engine.mr capture_out
+          Get-ChildItem capture_out
+
+      - name: 发到 Releases
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path capture_out) {
+            Compress-Archive -Path capture_out\* -DestinationPath capture.zip
+            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录试验 #${{ github.run_number }}" --notes "F136E：capture.wav + events.json + 截图"
+          }

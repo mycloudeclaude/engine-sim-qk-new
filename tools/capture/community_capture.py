@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""在 Windows（GitHub Actions 的 windows 机器）上自动操作 engine-sim 社区版 0.1.14a 并内录它的声音。
+
+试验版（所有者 2026-11-26：「试试 github 的 windows 自动化能不能不卡顿不爆音」）：
+  1. 把要录的脚本放进 assets/engines/qk/，写进 bin/session_info.tmp（社区版启动时载入上次的引擎）；
+  2. 启动 exe，模拟按键（S 起动机、Q/W/E/R 油门、空格 + 滚轮细调油门、D 测功机、H 定速、G + 滚轮测功机转速）；
+  3. 全程用 WASAPI loopback 录默认输出设备（机器上只有 engine-sim 在出声 = 内录，不经过麦克风）；
+  4. 每 2 秒截一张图（看转速、FPS、缓冲），记下每个动作的时刻。
+
+用法：python community_capture.py 社区版目录 脚本.mr 输出目录 [计划.json]
+"""
+import ctypes
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from ctypes import wintypes
+
+import numpy as np
+import soundcard as sc
+from PIL import ImageGrab
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+# ---------------------------------------------------------------- 输入（SendInput，扫描码）
+INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
+KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x0002, 0x0008
+MOUSEEVENTF_WHEEL = 0x0800
+ULONG_PTR = ctypes.c_size_t
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+
+class _U(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+
+VK = {"A": 0x41, "D": 0x44, "E": 0x45, "G": 0x47, "H": 0x48, "Q": 0x51, "R": 0x52, "S": 0x53, "W": 0x57,
+      "SPACE": 0x20, "ESC": 0x1B}
+
+
+def _send(inp):
+    n = user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+    if n != 1:
+        print("SendInput failed", ctypes.get_last_error(), flush=True)
+
+
+def key(name, up=False):
+    vk = VK[name]
+    scan = user32.MapVirtualKeyW(vk, 0)
+    i = INPUT(type=INPUT_KEYBOARD)
+    i.u.ki = KEYBDINPUT(vk, scan, KEYEVENTF_KEYUP if up else 0, 0, 0)
+    _send(i)
+
+
+def wheel(units):
+    """滚轮：units 是 WHEEL_DELTA 的原始数（120 = 一格）。社区版：空格 + 滚轮 = 油门 ±0.0001 × units"""
+    i = INPUT(type=INPUT_MOUSE)
+    i.u.mi = MOUSEINPUT(0, 0, ctypes.c_uint32(int(units)).value, MOUSEEVENTF_WHEEL, 0, 0)
+    _send(i)
+
+
+def find_window():
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(hwnd, _):
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n > 0:
+            buf = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(hwnd, buf, n + 1)
+            if "Engine Sim" in buf.value and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+
+def focus(hwnd):
+    user32.ShowWindow(hwnd, 9)
+    user32.SetForegroundWindow(hwnd)
+    r = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    user32.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+    return r
+
+
+# ---------------------------------------------------------------- 内录
+class Recorder(threading.Thread):
+    def __init__(self):
+        super().__init__(daemon=True)
+        spk = sc.default_speaker()
+        self.name = spk.name
+        self.mic = sc.get_microphone(id=str(spk.name), include_loopback=True)
+        self.sr = 48000
+        self.chunks, self.stop, self.t0 = [], False, None
+
+    def run(self):
+        with self.mic.recorder(samplerate=self.sr, channels=2, blocksize=1024) as rec:
+            self.t0 = time.perf_counter()
+            while not self.stop:
+                self.chunks.append(rec.record(numframes=4800))
+
+    def save(self, path):
+        x = np.concatenate(self.chunks) if self.chunks else np.zeros((0, 2), np.float32)
+        x16 = np.clip(np.round(x * 32767), -32768, 32767).astype("<i2")
+        import wave
+        with wave.open(path, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(self.sr)
+            w.writeframes(x16.tobytes())
+        return len(x) / self.sr
+
+
+DEFAULT_PLAN = [
+    ["wait", 3], ["shot"],
+    ["hold", "S", 3.0], ["mark", "idle"], ["wait", 12],
+    ["mark", "W 0.1"], ["hold", "W", 6.0], ["wait", 4],
+    ["mark", "R 1.0 (limiter)"], ["hold", "R", 3.0], ["wait", 5],
+    ["mark", "dyno on + hold"], ["tap", "D"], ["tap", "H"], ["wait", 2],
+    ["mark", "dyno speed up"], ["dyno_steps", 20], ["wait", 4],
+    ["mark", "space + throttle 0.15 on dyno"], ["fine", 0.15, 8.0],
+    ["mark", "W on dyno"], ["hold", "W", 6.0], ["wait", 3],
+]
+
+
+def main():
+    root, script, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    plan = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else DEFAULT_PLAN
+    os.makedirs(os.path.join(out, "shots"), exist_ok=True)
+    dst = os.path.join(root, "assets", "engines", "qk")
+    os.makedirs(dst, exist_ok=True)
+    shutil.copy(script, os.path.join(dst, os.path.basename(script)))
+    with open(os.path.join(root, "bin", "session_info.tmp"), "w") as f:
+        f.write("..\\assets\\engines\\qk\\" + os.path.basename(script))
+
+    rec = Recorder()
+    print("loopback device:", rec.name, flush=True)
+    rec.start()
+    while rec.t0 is None:
+        time.sleep(0.05)
+    events = []
+
+    def ev(what):
+        t = time.perf_counter() - rec.t0
+        events.append([round(t, 3), what])
+        print(f"{t:8.2f}s  {what}", flush=True)
+
+    ev("launch")
+    proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"))
+    hwnd = None
+    for _ in range(120):
+        time.sleep(0.5)
+        hwnd = find_window()
+        if hwnd:
+            break
+    ev(f"window {hwnd}")
+    time.sleep(6)
+    focus(hwnd)
+
+    shot_n = [0]
+    stop_shots = [False]
+
+    def shots():
+        while not stop_shots[0]:
+            try:
+                ImageGrab.grab().save(os.path.join(out, "shots", "%03d_%06.1f.png" % (shot_n[0], time.perf_counter() - rec.t0)))
+            except Exception as e:
+                print("shot failed", e, flush=True)
+            shot_n[0] += 1
+            time.sleep(2.0)
+
+    threading.Thread(target=shots, daemon=True).start()
+
+    for step in plan:
+        op = step[0]
+        focus(hwnd)
+        if op == "wait":
+            time.sleep(step[1])
+        elif op == "mark":
+            ev(step[1])
+        elif op == "shot":
+            pass
+        elif op == "tap":
+            key(step[1]); time.sleep(0.08); key(step[1], up=True); ev("tap " + step[1]); time.sleep(0.3)
+        elif op == "hold":
+            ev("hold " + step[1]); key(step[1])
+            t_end = time.time() + step[2]
+            while time.time() < t_end:
+                time.sleep(0.05)
+            key(step[1], up=True); ev("release " + step[1])
+        elif op == "dyno_steps":
+            # G 按住 + 滚轮：每一下 ± dyno_hold_step
+            key("G"); time.sleep(0.1)
+            for _ in range(abs(step[1])):
+                wheel(120 if step[1] > 0 else -120); time.sleep(0.06)
+            key("G", up=True); ev(f"dyno steps {step[1]}")
+        elif op == "fine":
+            # 空格按住 = 细调模式（松开空格油门就回 0）；滚轮 1 个单位 = 0.0001
+            target, secs = step[1], step[2]
+            key("SPACE"); time.sleep(0.1)
+            wheel(int(round(target / 0.0001))); ev(f"fine throttle {target}")
+            t_end = time.time() + secs
+            while time.time() < t_end:
+                time.sleep(0.05)
+            key("SPACE", up=True); ev("release SPACE")
+
+    ev("done")
+    stop_shots[0] = True
+    time.sleep(1)
+    proc.terminate()
+    rec.stop = True
+    rec.join(timeout=5)
+    secs = rec.save(os.path.join(out, "capture.wav"))
+    json.dump({"device": rec.name, "seconds": secs, "events": events}, open(os.path.join(out, "events.json"), "w"), ensure_ascii=False, indent=1)
+    print("saved", secs, "s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
