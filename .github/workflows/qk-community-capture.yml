@@ -24,6 +24,8 @@ jobs:
           cmake -S tools\capture\dsound_proxy -B dsb -G "Visual Studio 17 2022" -A x64
           cmake --build dsb --config Release
           Get-ChildItem dsb\Release
+          cmake -S tools\capture\d3d11_proxy -B d3b -G "Visual Studio 17 2022" -A x64
+          cmake --build d3b --config Release
 
       - name: Python
         uses: actions/setup-python@v5
@@ -44,7 +46,11 @@ jobs:
           Write-Host "=== 诊断 1：不放假 dsound.dll"
           $env:QK_DIAG = "1"
           python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_plain
-          Write-Host "=== 诊断 2：放假 dsound.dll"
+          Write-Host "=== 诊断 1b：只放假 d3d11.dll（没显卡时改用 WARP）"
+          Copy-Item d3b\Release\d3d11.dll "$root\bin\"
+          python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_d3d
+          Get-Content "$root\bin\qk_d3d11_proxy.log" -ErrorAction SilentlyContinue
+          Write-Host "=== 诊断 2：假 d3d11.dll + 假 dsound.dll"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           python tools\capture\community_capture.py $root presets\f136e\engine.mr diag_dll
           Write-Host "=== 崩溃记录（应用程序日志 1000）"
