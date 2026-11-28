@@ -1,0 +1,1195 @@
+{
+ "gain": 1.0,
+ "sample_rate": 44100,
+ "gui_identical": true,
+ "layers": [
+  {
+   "file": "t000_1050.flac",
+   "rpm": 1050.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -6.21107,
+   "samples": 65520,
+   "rms_db": -5.1
+  },
+  {
+   "file": "t005_1050.flac",
+   "rpm": 1050.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 30.8739,
+   "samples": 65519,
+   "rms_db": -8.7
+  },
+  {
+   "file": "t010_1050.flac",
+   "rpm": 1050.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 85.6599,
+   "samples": 65520,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t015_1050.flac",
+   "rpm": 1050.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 117.773,
+   "samples": 65521,
+   "rms_db": -8.0
+  },
+  {
+   "file": "t020_1050.flac",
+   "rpm": 1050.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 142.498,
+   "samples": 65521,
+   "rms_db": -6.9
+  },
+  {
+   "file": "t100_1050.flac",
+   "rpm": 1050.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 149.265,
+   "samples": 65524,
+   "rms_db": -6.7
+  },
+  {
+   "file": "t000_1270.flac",
+   "rpm": 1270.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -9.39396,
+   "samples": 66670,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t005_1270.flac",
+   "rpm": 1270.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 25.1143,
+   "samples": 66675,
+   "rms_db": -8.9
+  },
+  {
+   "file": "t010_1270.flac",
+   "rpm": 1270.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 80.2509,
+   "samples": 66671,
+   "rms_db": -8.8
+  },
+  {
+   "file": "t015_1270.flac",
+   "rpm": 1270.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 111.964,
+   "samples": 66671,
+   "rms_db": -7.4
+  },
+  {
+   "file": "t020_1270.flac",
+   "rpm": 1270.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 131.819,
+   "samples": 66668,
+   "rms_db": -7.9
+  },
+  {
+   "file": "t100_1270.flac",
+   "rpm": 1270.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 139.798,
+   "samples": 66671,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t000_1540.flac",
+   "rpm": 1540.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -13.4928,
+   "samples": 65291,
+   "rms_db": -6.3
+  },
+  {
+   "file": "t005_1540.flac",
+   "rpm": 1540.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 18.0034,
+   "samples": 65289,
+   "rms_db": -8.5
+  },
+  {
+   "file": "t010_1540.flac",
+   "rpm": 1540.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 72.9086,
+   "samples": 65291,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t015_1540.flac",
+   "rpm": 1540.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 104.909,
+   "samples": 65289,
+   "rms_db": -7.5
+  },
+  {
+   "file": "t020_1540.flac",
+   "rpm": 1540.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 122.975,
+   "samples": 65290,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t100_1540.flac",
+   "rpm": 1540.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 148.057,
+   "samples": 65292,
+   "rms_db": -8.2
+  },
+  {
+   "file": "t000_1860.flac",
+   "rpm": 1860.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -17.5624,
+   "samples": 65439,
+   "rms_db": -7.6
+  },
+  {
+   "file": "t005_1860.flac",
+   "rpm": 1860.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 10.1797,
+   "samples": 65439,
+   "rms_db": -8.2
+  },
+  {
+   "file": "t010_1860.flac",
+   "rpm": 1860.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 64.4902,
+   "samples": 65439,
+   "rms_db": -8.5
+  },
+  {
+   "file": "t015_1860.flac",
+   "rpm": 1860.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 98.0091,
+   "samples": 65438,
+   "rms_db": -7.7
+  },
+  {
+   "file": "t020_1860.flac",
+   "rpm": 1860.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 135.26,
+   "samples": 65439,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t100_1860.flac",
+   "rpm": 1860.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 173.716,
+   "samples": 65438,
+   "rms_db": -8.5
+  },
+  {
+   "file": "t000_2250.flac",
+   "rpm": 2250.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -21.9737,
+   "samples": 65856,
+   "rms_db": -8.3
+  },
+  {
+   "file": "t005_2250.flac",
+   "rpm": 2250.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 1.60023,
+   "samples": 65855,
+   "rms_db": -7.1
+  },
+  {
+   "file": "t010_2250.flac",
+   "rpm": 2250.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 53.2738,
+   "samples": 65856,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t015_2250.flac",
+   "rpm": 2250.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 90.2632,
+   "samples": 65857,
+   "rms_db": -7.9
+  },
+  {
+   "file": "t020_2250.flac",
+   "rpm": 2250.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 127.975,
+   "samples": 65856,
+   "rms_db": -7.7
+  },
+  {
+   "file": "t100_2250.flac",
+   "rpm": 2250.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 185.039,
+   "samples": 65856,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t000_2720.flac",
+   "rpm": 2720.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -26.8542,
+   "samples": 64204,
+   "rms_db": -8.0
+  },
+  {
+   "file": "t005_2720.flac",
+   "rpm": 2720.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -6.59809,
+   "samples": 66150,
+   "rms_db": -5.9
+  },
+  {
+   "file": "t010_2720.flac",
+   "rpm": 2720.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 40.6041,
+   "samples": 66150,
+   "rms_db": -9.2
+  },
+  {
+   "file": "t015_2720.flac",
+   "rpm": 2720.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 85.9408,
+   "samples": 66150,
+   "rms_db": -7.5
+  },
+  {
+   "file": "t020_2720.flac",
+   "rpm": 2720.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 124.508,
+   "samples": 68095,
+   "rms_db": -6.8
+  },
+  {
+   "file": "t100_2720.flac",
+   "rpm": 2720.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 197.723,
+   "samples": 64205,
+   "rms_db": -8.9
+  },
+  {
+   "file": "t000_3300.flac",
+   "rpm": 3300.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -32.1746,
+   "samples": 64947,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t005_3300.flac",
+   "rpm": 3300.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -15.1832,
+   "samples": 67353,
+   "rms_db": -5.7
+  },
+  {
+   "file": "t010_3300.flac",
+   "rpm": 3300.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 26.1042,
+   "samples": 67353,
+   "rms_db": -9.2
+  },
+  {
+   "file": "t015_3300.flac",
+   "rpm": 3300.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 78.4611,
+   "samples": 65749,
+   "rms_db": -6.9
+  },
+  {
+   "file": "t020_3300.flac",
+   "rpm": 3300.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 121.519,
+   "samples": 64146,
+   "rms_db": -7.3
+  },
+  {
+   "file": "t100_3300.flac",
+   "rpm": 3300.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 212.648,
+   "samples": 64146,
+   "rms_db": -8.1
+  },
+  {
+   "file": "t000_3990.flac",
+   "rpm": 3990.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -38.7043,
+   "samples": 67642,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t005_3990.flac",
+   "rpm": 3990.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -24.0788,
+   "samples": 66316,
+   "rms_db": -5.3
+  },
+  {
+   "file": "t010_3990.flac",
+   "rpm": 3990.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 11.6802,
+   "samples": 66316,
+   "rms_db": -8.9
+  },
+  {
+   "file": "t015_3990.flac",
+   "rpm": 3990.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 68.2185,
+   "samples": 67642,
+   "rms_db": -6.6
+  },
+  {
+   "file": "t020_3990.flac",
+   "rpm": 3990.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 117.588,
+   "samples": 67642,
+   "rms_db": -7.1
+  },
+  {
+   "file": "t100_3990.flac",
+   "rpm": 3990.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 225.677,
+   "samples": 67642,
+   "rms_db": -6.5
+  },
+  {
+   "file": "t000_4820.flac",
+   "rpm": 4820.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -46.6611,
+   "samples": 65876,
+   "rms_db": -8.0
+  },
+  {
+   "file": "t005_4820.flac",
+   "rpm": 4820.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -34.298,
+   "samples": 64778,
+   "rms_db": -4.5
+  },
+  {
+   "file": "t010_4820.flac",
+   "rpm": 4820.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -2.97387,
+   "samples": 64777,
+   "rms_db": -8.8
+  },
+  {
+   "file": "t015_4820.flac",
+   "rpm": 4820.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 50.1316,
+   "samples": 65876,
+   "rms_db": -5.1
+  },
+  {
+   "file": "t020_4820.flac",
+   "rpm": 4820.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 104.01,
+   "samples": 64778,
+   "rms_db": -6.9
+  },
+  {
+   "file": "t100_4820.flac",
+   "rpm": 4820.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 227.08,
+   "samples": 64777,
+   "rms_db": -6.2
+  },
+  {
+   "file": "t000_5840.flac",
+   "rpm": 5840.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -57.3661,
+   "samples": 66150,
+   "rms_db": -7.5
+  },
+  {
+   "file": "t005_5840.flac",
+   "rpm": 5840.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -46.1616,
+   "samples": 66150,
+   "rms_db": -7.1
+  },
+  {
+   "file": "t010_5840.flac",
+   "rpm": 5840.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -19.2888,
+   "samples": 66150,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t015_5840.flac",
+   "rpm": 5840.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 24.9298,
+   "samples": 64338,
+   "rms_db": -6.5
+  },
+  {
+   "file": "t020_5840.flac",
+   "rpm": 5840.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 80.6063,
+   "samples": 64338,
+   "rms_db": -6.1
+  },
+  {
+   "file": "t100_5840.flac",
+   "rpm": 5840.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 220.668,
+   "samples": 67056,
+   "rms_db": -7.0
+  },
+  {
+   "file": "t000_7060.flac",
+   "rpm": 7060.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -70.6166,
+   "samples": 65963,
+   "rms_db": -7.8
+  },
+  {
+   "file": "t005_7060.flac",
+   "rpm": 7060.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -59.8521,
+   "samples": 65213,
+   "rms_db": -7.0
+  },
+  {
+   "file": "t010_7060.flac",
+   "rpm": 7060.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -37.0919,
+   "samples": 67461,
+   "rms_db": -7.4
+  },
+  {
+   "file": "t015_7060.flac",
+   "rpm": 7060.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": -0.643436,
+   "samples": 67462,
+   "rms_db": -7.0
+  },
+  {
+   "file": "t020_7060.flac",
+   "rpm": 7060.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 50.4821,
+   "samples": 64462,
+   "rms_db": -7.9
+  },
+  {
+   "file": "t100_7060.flac",
+   "rpm": 7060.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 215.285,
+   "samples": 65963,
+   "rms_db": -6.1
+  },
+  {
+   "file": "t000_1160.flac",
+   "rpm": 1160.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -7.91686,
+   "samples": 68426,
+   "rms_db": -5.6
+  },
+  {
+   "file": "t005_1160.flac",
+   "rpm": 1160.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 28.041,
+   "samples": 67294,
+   "rms_db": -8.7
+  },
+  {
+   "file": "t010_1160.flac",
+   "rpm": 1160.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 83.1135,
+   "samples": 68430,
+   "rms_db": -8.8
+  },
+  {
+   "file": "t015_1160.flac",
+   "rpm": 1160.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 114.987,
+   "samples": 68431,
+   "rms_db": -7.7
+  },
+  {
+   "file": "t020_1160.flac",
+   "rpm": 1160.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 136.794,
+   "samples": 68433,
+   "rms_db": -7.1
+  },
+  {
+   "file": "t100_1160.flac",
+   "rpm": 1160.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 144.226,
+   "samples": 68431,
+   "rms_db": -7.6
+  },
+  {
+   "file": "t000_1400.flac",
+   "rpm": 1400.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -11.4381,
+   "samples": 68041,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t005_1400.flac",
+   "rpm": 1400.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 21.6799,
+   "samples": 68040,
+   "rms_db": -8.8
+  },
+  {
+   "file": "t010_1400.flac",
+   "rpm": 1400.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 76.7879,
+   "samples": 68040,
+   "rms_db": -8.9
+  },
+  {
+   "file": "t015_1400.flac",
+   "rpm": 1400.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 108.653,
+   "samples": 68039,
+   "rms_db": -7.8
+  },
+  {
+   "file": "t020_1400.flac",
+   "rpm": 1400.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 126.625,
+   "samples": 68040,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t100_1400.flac",
+   "rpm": 1400.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 139.501,
+   "samples": 68040,
+   "rms_db": -8.2
+  },
+  {
+   "file": "t000_1690.flac",
+   "rpm": 1690.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -15.4672,
+   "samples": 65759,
+   "rms_db": -6.9
+  },
+  {
+   "file": "t005_1690.flac",
+   "rpm": 1690.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 14.3633,
+   "samples": 65759,
+   "rms_db": -8.1
+  },
+  {
+   "file": "t010_1690.flac",
+   "rpm": 1690.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 69.4078,
+   "samples": 65759,
+   "rms_db": -8.9
+  },
+  {
+   "file": "t015_1690.flac",
+   "rpm": 1690.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 102.411,
+   "samples": 65759,
+   "rms_db": -7.6
+  },
+  {
+   "file": "t020_1690.flac",
+   "rpm": 1690.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 134.024,
+   "samples": 65758,
+   "rms_db": -8.2
+  },
+  {
+   "file": "t100_1690.flac",
+   "rpm": 1690.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 167.849,
+   "samples": 65759,
+   "rms_db": -8.3
+  },
+  {
+   "file": "t000_2050.flac",
+   "rpm": 2050.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -19.7858,
+   "samples": 67118,
+   "rms_db": -8.0
+  },
+  {
+   "file": "t005_2050.flac",
+   "rpm": 2050.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": 5.75319,
+   "samples": 67119,
+   "rms_db": -8.0
+  },
+  {
+   "file": "t010_2050.flac",
+   "rpm": 2050.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 58.9666,
+   "samples": 67119,
+   "rms_db": -9.1
+  },
+  {
+   "file": "t015_2050.flac",
+   "rpm": 2050.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 93.0765,
+   "samples": 67119,
+   "rms_db": -7.9
+  },
+  {
+   "file": "t020_2050.flac",
+   "rpm": 2050.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 131.733,
+   "samples": 67118,
+   "rms_db": -8.5
+  },
+  {
+   "file": "t100_2050.flac",
+   "rpm": 2050.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 179.335,
+   "samples": 67118,
+   "rms_db": -8.8
+  },
+  {
+   "file": "t000_2480.flac",
+   "rpm": 2480.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -24.425,
+   "samples": 66150,
+   "rms_db": -7.8
+  },
+  {
+   "file": "t005_2480.flac",
+   "rpm": 2480.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -2.57261,
+   "samples": 66151,
+   "rms_db": -6.9
+  },
+  {
+   "file": "t010_2480.flac",
+   "rpm": 2480.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 46.9358,
+   "samples": 66150,
+   "rms_db": -9.1
+  },
+  {
+   "file": "t015_2480.flac",
+   "rpm": 2480.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 88.4383,
+   "samples": 66150,
+   "rms_db": -7.7
+  },
+  {
+   "file": "t020_2480.flac",
+   "rpm": 2480.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 126.099,
+   "samples": 66150,
+   "rms_db": -6.8
+  },
+  {
+   "file": "t100_2480.flac",
+   "rpm": 2480.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 191.699,
+   "samples": 66150,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t000_3000.flac",
+   "rpm": 3000.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -29.3917,
+   "samples": 65268,
+   "rms_db": -9.9
+  },
+  {
+   "file": "t005_3000.flac",
+   "rpm": 3000.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -10.931,
+   "samples": 67032,
+   "rms_db": -5.7
+  },
+  {
+   "file": "t010_3000.flac",
+   "rpm": 3000.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 33.5235,
+   "samples": 67032,
+   "rms_db": -9.2
+  },
+  {
+   "file": "t015_3000.flac",
+   "rpm": 3000.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 82.6079,
+   "samples": 65268,
+   "rms_db": -7.2
+  },
+  {
+   "file": "t020_3000.flac",
+   "rpm": 3000.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 123.389,
+   "samples": 68796,
+   "rms_db": -7.4
+  },
+  {
+   "file": "t100_3000.flac",
+   "rpm": 3000.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 205.101,
+   "samples": 67032,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t000_3620.flac",
+   "rpm": 3620.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -35.2978,
+   "samples": 64323,
+   "rms_db": -7.9
+  },
+  {
+   "file": "t005_3620.flac",
+   "rpm": 3620.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -19.4324,
+   "samples": 67246,
+   "rms_db": -5.3
+  },
+  {
+   "file": "t010_3620.flac",
+   "rpm": 3620.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 18.9598,
+   "samples": 67246,
+   "rms_db": -9.1
+  },
+  {
+   "file": "t015_3620.flac",
+   "rpm": 3620.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 73.9256,
+   "samples": 65784,
+   "rms_db": -6.5
+  },
+  {
+   "file": "t020_3620.flac",
+   "rpm": 3620.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 120.05,
+   "samples": 64323,
+   "rms_db": -7.2
+  },
+  {
+   "file": "t100_3620.flac",
+   "rpm": 3620.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 219.758,
+   "samples": 64323,
+   "rms_db": -7.3
+  },
+  {
+   "file": "t000_4390.flac",
+   "rpm": 4390.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -42.4016,
+   "samples": 65095,
+   "rms_db": -8.4
+  },
+  {
+   "file": "t005_4390.flac",
+   "rpm": 4390.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -28.9134,
+   "samples": 67506,
+   "rms_db": -4.9
+  },
+  {
+   "file": "t010_4390.flac",
+   "rpm": 4390.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": 4.92609,
+   "samples": 65096,
+   "rms_db": -9.0
+  },
+  {
+   "file": "t015_4390.flac",
+   "rpm": 4390.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 60.9588,
+   "samples": 66300,
+   "rms_db": -6.0
+  },
+  {
+   "file": "t020_4390.flac",
+   "rpm": 4390.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 113.315,
+   "samples": 67506,
+   "rms_db": -7.0
+  },
+  {
+   "file": "t100_4390.flac",
+   "rpm": 4390.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 229.835,
+   "samples": 65095,
+   "rms_db": -6.3
+  },
+  {
+   "file": "t000_5310.flac",
+   "rpm": 5310.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -51.7232,
+   "samples": 66773,
+   "rms_db": -8.1
+  },
+  {
+   "file": "t005_5310.flac",
+   "rpm": 5310.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -40.2783,
+   "samples": 64780,
+   "rms_db": -7.5
+  },
+  {
+   "file": "t010_5310.flac",
+   "rpm": 5310.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -11.2085,
+   "samples": 66772,
+   "rms_db": -8.5
+  },
+  {
+   "file": "t015_5310.flac",
+   "rpm": 5310.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 37.6785,
+   "samples": 66773,
+   "rms_db": -5.5
+  },
+  {
+   "file": "t020_5310.flac",
+   "rpm": 5310.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 93.1142,
+   "samples": 66772,
+   "rms_db": -6.3
+  },
+  {
+   "file": "t100_5310.flac",
+   "rpm": 5310.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 222.875,
+   "samples": 66773,
+   "rms_db": -6.2
+  },
+  {
+   "file": "t000_6420.flac",
+   "rpm": 6420.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -63.6508,
+   "samples": 66768,
+   "rms_db": -7.6
+  },
+  {
+   "file": "t005_6420.flac",
+   "rpm": 6420.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -52.1751,
+   "samples": 66768,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t010_6420.flac",
+   "rpm": 6420.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -27.8345,
+   "samples": 66769,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t015_6420.flac",
+   "rpm": 6420.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": 12.3694,
+   "samples": 65944,
+   "rms_db": -7.5
+  },
+  {
+   "file": "t020_6420.flac",
+   "rpm": 6420.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 66.4868,
+   "samples": 64296,
+   "rms_db": -6.4
+  },
+  {
+   "file": "t100_6420.flac",
+   "rpm": 6420.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 218.716,
+   "samples": 65944,
+   "rms_db": -5.8
+  },
+  {
+   "file": "t000_7500.flac",
+   "rpm": 7500.0,
+   "set": 0,
+   "throttle": 0.0,
+   "torque_nm": -75.5536,
+   "samples": 67032,
+   "rms_db": -6.7
+  },
+  {
+   "file": "t005_7500.flac",
+   "rpm": 7500.0,
+   "set": 1,
+   "throttle": 0.05,
+   "torque_nm": -66.056,
+   "samples": 64916,
+   "rms_db": -5.6
+  },
+  {
+   "file": "t010_7500.flac",
+   "rpm": 7500.0,
+   "set": 2,
+   "throttle": 0.1,
+   "torque_nm": -44.8662,
+   "samples": 64916,
+   "rms_db": -7.4
+  },
+  {
+   "file": "t015_7500.flac",
+   "rpm": 7500.0,
+   "set": 3,
+   "throttle": 0.15,
+   "torque_nm": -12.7956,
+   "samples": 67737,
+   "rms_db": -6.3
+  },
+  {
+   "file": "t020_7500.flac",
+   "rpm": 7500.0,
+   "set": 4,
+   "throttle": 0.2,
+   "torque_nm": 32.6558,
+   "samples": 65618,
+   "rms_db": -7.3
+  },
+  {
+   "file": "t100_7500.flac",
+   "rpm": 7500.0,
+   "set": 5,
+   "throttle": 1.0,
+   "torque_nm": 193.836,
+   "samples": 65621,
+   "rms_db": -5.7
+  }
+ ]
+}

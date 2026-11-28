@@ -39,7 +39,13 @@ def cruise_rpm(idle, lim, cfg):
     # 发火频率 ≥ 110 Hz（低于这个，每一下爆发听得出来，像怠速的「突突、嚓嚓」）、≥ 怠速 + 20% 转速范围、≥ 怠速 × 1.6；
     # 但不超过 怠速 + 30% 转速范围（4 缸不至于巡航就高转）。record.json 写了 cruise_rpm 就用它。
     if cfg.get("cruise_rpm"):
-        return int(cfg["cruise_rpm"])
+        r = int(cfg["cruise_rpm"])
+        # 手写的巡航转速不能低于 怠速 × 1.35（vcar 低于这个就降挡防拖）；社区版 F1 V12 怠速 5283，原来写的 5000 就低了
+        if r < idle * 1.35:
+            r2 = int(round(idle * 1.35 / 10) * 10)
+            print(f"注意：record.json 的 cruise_rpm {r} 低于 怠速 × 1.35，改用 {r2}")
+            r = r2
+        return r
     span = lim - idle
     r = max(110 * 120 / cfg.get("cylinders", 6), idle + 0.2 * span, idle * 1.6)
     return int(round(min(r, idle + 0.3 * span) / 10) * 10)

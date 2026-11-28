@@ -137,7 +137,10 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
     cyl = cfg.get("cylinders", 8)
     # 找怠速转速的范围按这台车的怠速定（以前写死 400–1600，F1 V12 怠速 3840、CC850 1790 都会找错）
     ir = float(cfg.get("idle", {}).get("rpm", 900))
-    rlo, rhi = 0.4 * ir, max(1700.0, 1.7 * ir)   # 上限再宽会把 2 倍认成怠速（60° V6 1420 → 2840）
+    rlo, rhi = 0.4 * ir, max(1700.0, 1.7 * ir)
+    seen0 = float(cfg.get("capture_idle_rpm_seen", 0) or 0)
+    if seen0:      # 截图上的转速表读过：只在它 ±15% 里找（V12 的发火频率 2 倍常比基频强，G63 会认成 1400）
+        rlo, rhi = 0.85 * seen0, 1.15 * seen0   # 上限再宽会把 2 倍认成怠速（60° V6 1420 → 2840）
     # 社区版着车后先冲高再回落（F136E 约 6.5 秒才稳）：起动声放到稳住为止，怠速循环从稳了以后取（和 cut_idle.py 一样）
     y = xs[int(t_start * sr):int(t_idle_end * sr)]
     final = firing_rpm(y[-int(6 * sr):].astype(np.float64), sr, cyl, rlo, rhi)
@@ -164,7 +167,10 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
         got = firing_rpm(x[a:b].astype(np.float64), sr, cyl, rlo, rhi)
         want = int(k.split("_")[1])
         print(f"怠速找法自检：{k} 找到 {got:.0f} 转")
-        if abs(got / want - 1) > 0.03:
+        seen = float(cfg.get("capture_idle_rpm_seen", 0) or 0)   # 截图上图形版转速表读到的怠速（人工核对过）
+        if abs(got / want - 1) > 0.03 and seen and abs(idle_rpm / seen - 1) <= 0.03:
+            print(f"自检没过，但和截图上转速表读的 {seen:.0f} 转一致，接受")
+        elif abs(got / want - 1) > 0.03:
             raise SystemExit(f"怠速转速的找法在 {k} 上找错了（{got:.0f}），怠速 {idle_rpm:.0f} 不可信")
     tr_idle = "[idle] t=%.2f rpm=%d\n" % (crank_end, idle_rpm)
     tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (q, idle_rpm) for q in np.arange(crank_end, t_idle_end - t_start, 0.5))

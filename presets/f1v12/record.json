@@ -1,131 +1,132 @@
 {
-  "id": "f1v12",
-  "name": "法拉利 F1 V12",
-  "script": "engine.mr",
-  "source": "engine-sim 上游自带 assets/engines/atg-video-2/12_ferrari_412_t2.mr（MIT，作者 AngeTheGreat；法拉利 412 T2 3.0 L V12）",
-  "rpm": {
-    "from": 3830,
-    "to": 18500,
-    "ratio": 1.1
-  },
-  "throttle": [
-    0.0,
-    0.1,
-    0.15,
-    0.3,
-    1.0
+ "id": "f1v12",
+ "name": "法拉利 F1 V12",
+ "script": "engine.mr",
+ "source": "engine-sim 上游自带 assets/engines/atg-video-2/12_ferrari_412_t2.mr（MIT，作者 AngeTheGreat；法拉利 412 T2 3.0 L V12）",
+ "rpm": {
+  "from": 3830,
+  "to": 18500,
+  "ratio": 1.1
+ },
+ "throttle": [
+  0.0,
+  0.1,
+  0.15,
+  0.3,
+  1.0
+ ],
+ "secs": 2.5,
+ "settle": 1.5,
+ "loop_secs": 1.5,
+ "idle": {
+  "throttle": 0,
+  "rpm": 3830,
+  "crank": 3.0,
+  "run": 8,
+  "start_secs": 3.3,
+  "start_idle_at": 3.2,
+  "loop_from": 4.5,
+  "loop_cycles": 20
+ },
+ "limiter": {
+  "run": 6,
+  "from": 2.4,
+  "secs": 3.0,
+  "cut": 0.1
+ },
+ "levels_study": {
+  "k": 5,
+  "max_err_db": 2.33,
+  "err_by_k": {
+   "2": 4.55,
+   "3": 3.42,
+   "4": 2.66,
+   "5": 2.33,
+   "6": 1.69
+  }
+ },
+ "pedal_map": [
+  [
+   0.0,
+   0,
+   0.0
   ],
-  "secs": 2.5,
-  "settle": 1.5,
-  "loop_secs": 1.5,
-  "idle": {
-    "throttle": 0,
-    "rpm": 3830,
-    "crank": 3.0,
-    "run": 8,
-    "start_secs": 3.3,
-    "start_idle_at": 3.2,
-    "loop_from": 4.5,
-    "loop_cycles": 20
-  },
-  "limiter": {
-    "run": 6,
-    "from": 2.4,
-    "secs": 3.0,
-    "cut": 0.1
-  },
-  "levels_study": {
-    "k": 5,
-    "max_err_db": 2.33,
-    "err_by_k": {
-      "2": 4.55,
-      "3": 3.42,
-      "4": 2.66,
-      "5": 2.33,
-      "6": 1.69
-    }
-  },
-  "pedal_map": [
-    [
-      0.0,
-      0,
-      0.0
-    ],
-    [
-      0.05,
-      0,
-      0.3
-    ],
-    [
-      0.1,
-      1,
-      0.0
-    ],
-    [
-      0.15,
-      2,
-      0.0
-    ],
-    [
-      0.2,
-      2,
-      0.48
-    ],
-    [
-      0.3,
-      3,
-      0.0
-    ],
-    [
-      0.4,
-      3,
-      0.57
-    ],
-    [
-      0.5,
-      3,
-      0.86
-    ],
-    [
-      0.6,
-      3,
-      0.93
-    ],
-    [
-      0.7,
-      3,
-      0.9
-    ],
-    [
-      0.85,
-      3,
-      0.89
-    ],
-    [
-      1.0,
-      3,
-      1.0
-    ]
+  [
+   0.05,
+   0,
+   0.3
   ],
-  "car": {
-    "mass": 798,
-    "gears": [
-      2.8,
-      2.29,
-      1.93,
-      1.583,
-      1.375,
-      1.19
-    ],
-    "final": 4.1,
-    "tireR": 0.2286,
-    "cd": 0.9,
-    "area": 1.67,
-    "roll": 200.0,
-    "shift": 0.05,
-    "grip": 1.4
-  },
-  "cylinders": 12,
-  "layout": "mid",
-  "cruise_rpm": 5000
+  [
+   0.1,
+   1,
+   0.0
+  ],
+  [
+   0.15,
+   2,
+   0.0
+  ],
+  [
+   0.2,
+   2,
+   0.48
+  ],
+  [
+   0.3,
+   3,
+   0.0
+  ],
+  [
+   0.4,
+   3,
+   0.57
+  ],
+  [
+   0.5,
+   3,
+   0.86
+  ],
+  [
+   0.6,
+   3,
+   0.93
+  ],
+  [
+   0.7,
+   3,
+   0.9
+  ],
+  [
+   0.85,
+   3,
+   0.89
+  ],
+  [
+   1.0,
+   3,
+   1.0
+  ]
+ ],
+ "car": {
+  "mass": 798,
+  "gears": [
+   2.8,
+   2.29,
+   1.93,
+   1.583,
+   1.375,
+   1.19
+  ],
+  "final": 4.1,
+  "tireR": 0.2286,
+  "cd": 0.9,
+  "area": 1.67,
+  "roll": 200.0,
+  "shift": 0.05,
+  "grip": 1.4
+ },
+ "cylinders": 12,
+ "layout": "mid",
+ "cruise_rpm": 5000,
+ "capture_idle_rpm_seen": 5300
 }
