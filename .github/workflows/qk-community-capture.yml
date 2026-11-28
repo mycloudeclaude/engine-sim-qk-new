@@ -33,7 +33,7 @@ jobs:
     env:
       PYTHONUTF8: "1"            # Windows 控制台默认 cp1252，打印中文会崩（2026-11-28 两次因此失败）
       PYTHONIOENCODING: "utf-8"
-    timeout-minutes: ${{ (inputs.mode || 'idle') == 'idle' && 30 || 200 }}
+    timeout-minutes: 200          # 卡住由 community_capture.py 自己停（3 分钟没进度）；这里只是兜底
     steps:
       - uses: actions/checkout@v4
 
@@ -74,7 +74,7 @@ jobs:
       - name: 录（社区版）
         shell: pwsh
         # 比整个任务的超时短：卡住时这一步先停，下面「发到 Releases」还来得及把录到一半的东西传上去
-        timeout-minutes: ${{ (inputs.mode || 'idle') == 'idle' && 20 || 185 }}
+        timeout-minutes: 185
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
           Copy-Item d3b\Release\d3d11.dll "$root\bin\"
@@ -84,19 +84,25 @@ jobs:
           $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
           $isecs = "${{ inputs.idle_secs || '12' }}"
           # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"speed": .., "idle_secs": ..}）
-          if ("${{ github.event_name }}" -eq "push" -and (Test-Path tools\capture\push_opts.json)) {
-            $o = Get-Content tools\capture\push_opts.json | ConvertFrom-Json
-            if ($o.speed) { $env:QK_DS_SPEED = "$($o.speed)" }
-            if ($o.idle_secs) { $isecs = "$($o.idle_secs)" }
-          }
-          Write-Host "speed $env:QK_DS_SPEED idle_secs $isecs"
           $preset = "${{ inputs.preset || 'f136e' }}"
           $mode = "${{ inputs.mode || 'idle' }}"
+          # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"mode": "idle" | "mini" | "full", "idle_secs": .., "preset": ..}）
+          if ("${{ github.event_name }}" -eq "push" -and (Test-Path tools\capture\push_opts.json)) {
+            $o = Get-Content tools\capture\push_opts.json | ConvertFrom-Json
+            if ($o.idle_secs) { $isecs = "$($o.idle_secs)" }
+            if ($o.mode) { $mode = "$($o.mode)" }
+            if ($o.preset) { $preset = "$($o.preset)" }
+          }
+          if (@("idle", "mini", "full") -notcontains $mode) { Write-Error "mode 只能是 idle / mini / full：$mode"; exit 1 }
+          Write-Host "mode $mode preset $preset idle_secs $isecs"
           # 参数要是数组：一整个字符串 "--idle --idle-secs=30" 会被当成一个参数（2026-11-28 因此误跑了整套）
-          $opt = if ($mode -eq "idle") { @("--idle", "--idle-secs=$isecs") } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { @("--study") } else { @() }
+          $opt = if ($mode -eq "idle") { @("--idle", "--idle-secs=$isecs") } elseif ($mode -eq "mini") { @("--mini") } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { @("--study") } else { @() }
           python tools\capture\make_capture_job.py presets\$preset job.json @opt
           if ($mode -eq "idle" -and -not (Select-String -Path job.json -Pattern '"idle end"' -Quiet)) { Write-Error "计划不是 idle"; exit 1 }
           if ($mode -eq "idle" -and (Select-String -Path job.json -Pattern 'dyno_set' -Quiet)) { Write-Error "idle 模式却生成了整套计划"; exit 1 }
+          $nseg = (Select-String -Path job.json -Pattern '"seg"' -AllMatches).Matches.Count
+          Write-Host "计划里 $nseg 段"
+          if ($mode -eq "mini" -and $nseg -gt 10) { Write-Error "mini 模式却有 $nseg 段"; exit 1 }
           python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out job.json
           Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue
           Get-ChildItem capture_out
@@ -109,5 +115,5 @@ jobs:
         run: |
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
-            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}（${{ inputs.preset || 'f136e' }}，${{ inputs.mode || 'idle' }}）" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
+            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
           }

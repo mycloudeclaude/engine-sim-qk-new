@@ -125,12 +125,25 @@ def prepare(capdir, work, cfg, oss_layers_csv):
     t_idle_end = at("idle end")
     wavfile.write(os.path.join(work, "start_idle.wav"), sr, x[int(t_start * sr):int(t_idle_end * sr)])
     cyl = cfg.get("cylinders", 8)
-    idle_seg = x[int((t_idle_end - 4) * sr):int(t_idle_end * sr)].astype(np.float64)
-    idle_rpm = firing_rpm(idle_seg, sr, cyl)
+    # 社区版着车后先冲高再回落（F136E 约 6.5 秒才稳）：起动声放到稳住为止，怠速循环从稳了以后取（和 cut_idle.py 一样）
+    y = x[int(t_start * sr):int(t_idle_end * sr)]
+    final = firing_rpm(y[-int(6 * sr):].astype(np.float64), sr, cyl, 400, 1600)
     crank_end = t_rel - t_start
+    steady = None
+    tt = crank_end + 0.5
+    while tt + 2 <= len(y) / sr - 1:
+        if all(abs(firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, 400, 1600) - final) <= 0.02 * final
+               for u in np.arange(tt, len(y) / sr - 2, 0.5)):
+            steady = tt
+            break
+        tt += 0.5
+    if steady is None or steady > len(y) / sr - 4:
+        raise SystemExit("怠速一直没稳住（最后 6 秒 %.0f 转）" % final)
+    idle_rpm = firing_rpm(y[int((steady + 1) * sr):int((steady + 4) * sr)].astype(np.float64), sr, cyl, 400, 1600)
     tr_idle = "[idle] t=%.2f rpm=%d\n" % (crank_end, idle_rpm)
-    tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (s, idle_rpm) for s in np.arange(crank_end, t_idle_end - t_start, 0.5))
-    print(f"怠速（发火频率算的）{idle_rpm:.0f} 转；起动机按了 {crank_end:.2f} 秒")
+    tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (q, idle_rpm) for q in np.arange(crank_end, t_idle_end - t_start, 0.5))
+    tr_idle += "[steady] t=%.2f rpm=%d\n" % (steady, idle_rpm)
+    print(f"怠速（发火频率算的）{idle_rpm:.0f} 转；起动机按了 {crank_end:.2f} 秒；{steady:.1f} 秒稳住")
     # 限速器
     t_lim = next(t for t, e in marks if e == "hold R")
     t_lim_end = next(t for t, e in marks if e == "release R")

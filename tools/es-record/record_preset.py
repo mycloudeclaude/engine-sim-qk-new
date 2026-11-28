@@ -158,12 +158,17 @@ def main():
     # 起动声的长度：起动机松开（着车）那一刻 + 1.5 秒；怠速循环从那之后 1 秒开始取
     crank_end = float(trace_rows(traces["idle"], "idle")[-1, 0]) if len(trace_rows(traces["idle"], "idle")) else idle["crank"]
     idle["start_secs"] = round(crank_end + 1.5, 2)
+    st_rows = trace_rows(traces["idle"], "steady")
+    if len(st_rows):
+        # 社区版内录：起动声放到转速稳住（含着车后的冲高回落），怠速循环从稳了以后 1 秒取
+        idle["start_secs"] = round(float(st_rows[-1, 0]), 2)
+        idle["loop_from"] = idle["start_secs"] + 1.0
     idle["start_idle_at"] = round(idle["start_secs"] - 0.1, 2)
     idle["loop_from"] = max(idle["loop_from"], round(idle["start_secs"] + 1.0, 2))
     print(f"起动：{crank_end:.2f} 秒着车，起动声 {idle['start_secs']} 秒，怠速循环从 {idle['loop_from']} 秒取")
     # 怠速转速：怠速循环那一段的平均（发动机自己转，不是配置里的数）
     tr = trace_rows(traces["idle"], "thr")
-    seg = tr[(tr[:, 0] >= idle["loop_from"]) & (tr[:, 0] <= idle["loop_from"] + 3)]
+    seg = tr[(tr[:, 0] >= idle["loop_from"]) & (tr[:, 0] <= idle["loop_from"] + 3)] if len(tr) else tr
     idle_rpm = float(np.mean(seg[:, 1])) if len(seg) else float(idle["rpm"])
     # 转动惯量：空挡全油门往上冲的那一段，I = 全油门扭矩 / 角加速度（扭矩用同一次录音的测功机扭矩表）
     tq1 = sorted((float(r_["mean_rpm"]), float(r_["torque_nm"])) for r_ in rows if float(r_["throttle"]) == float(cfg["throttle"][-1]))

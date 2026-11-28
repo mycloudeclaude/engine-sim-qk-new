@@ -20,6 +20,7 @@ def main():
     preset, out = sys.argv[1], sys.argv[2]
     study = "--study" in sys.argv
     idle_only = "--idle" in sys.argv
+    mini = "--mini" in sys.argv          # 短试：低、中两个转速 × 油门 0 / 中间 / 全，验证测功机和细调油门
     cfg = json.load(open(preset + "/record.json", encoding="utf-8"))
     r, rpms = cfg["rpm"]["from"], []
     while r < cfg["rpm"]["to"] * 0.97:
@@ -29,6 +30,10 @@ def main():
     top = cfg.get("dyno_max", cfg["rpm"]["to"])          # 社区版测功机最高 = 脚本的 redline
     grid = sorted({min(top, max(1000, int(round(x / 100.0)) * 100)) for x in rpms})
     thr = cfg["throttle"]
+    if mini:
+        grid = [grid[len(grid) // 5], grid[len(grid) // 2]]
+        thr = [thr[0], thr[len(thr) // 2], thr[-1]]
+        study = False
     settle, secs = cfg.get("settle", 1.5), cfg.get("secs", 2.5)
     head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5],
             ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"]]
@@ -38,7 +43,8 @@ def main():
         json.dump(plan, open(out, "w"), indent=0)
         print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + isecs + 1))
         return
-    plan = head + [["wait", 8.0], ["mark", "idle end"],
+    # 怠速录 14 秒：社区版着车后先冲高（F136E 约 1570 转）再回落，约 6.5 秒才稳，怠速循环要从稳了以后取
+    plan = head + [["wait", 14.0], ["mark", "idle end"],
             ["mark", "limiter"], ["hold", "R", 4.0], ["mark", "limiter end"], ["wait", 4.0],
             ["tap", "H"], ["tap", "D"], ["fine_on"]]
     for rpm in grid:
