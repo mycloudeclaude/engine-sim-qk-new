@@ -44,9 +44,18 @@ def main():
     L = round(cfg["idle"]["loop_cycles"] * 120 / rpm * sr) / sr
     write_flac(os.path.join(out, "idle.flac"), loop_cut(y, sr, loop_from, loop_from + L), sr)
     write_flac(os.path.join(out, "start_idle_full.flac"), y.astype(np.float64), sr)
+    # 自检：怠速每一下发火的峰值，超过中位数 1.4 倍的算「pon」（2026-11-28 旧内录约每 1.8 秒一次，所有者听出来了）
+    T = 120.0 / rpm / cyl
+    a = int((start_secs + 1.0) * sr)
+    yy = y[a:].astype(np.float64)
+    n = int(len(yy) / (T * sr))
+    P = np.array([np.abs(yy[int(k * T * sr):int((k + 1) * T * sr)]).max() for k in range(n)])
+    med = float(np.median(P))
+    pops = [round((a + k * T * sr) / sr, 3) for k in range(n) if P[k] > 1.4 * med]
+    res_pops = {"pulses": n, "pulse_max_over_median": round(float(P.max()) / med, 2), "pops_over_1_4x": len(pops), "pop_times_s": pops[:50]}
     res = {"sr": sr, "underruns": info.get("underrun_events"), "crank_secs": round(crank, 2),
            "start_secs": round(start_secs, 2), "loop_from": round(loop_from, 2), "loop_secs": round(L, 4),
-           "idle_rpm": round(rpm), "idle_rpm_last4s": round(rpm_end)}
+           "idle_rpm": round(rpm), "idle_rpm_last4s": round(rpm_end), **res_pops}
     json.dump(res, open(os.path.join(out, "idle_info.json"), "w"), indent=1)
     print(res)
 

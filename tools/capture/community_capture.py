@@ -9,6 +9,10 @@
   4. 每 2 秒截一张图（看转速、FPS、缓冲），记下每个动作的时刻。
 
 用法：python community_capture.py 社区版目录 脚本.mr 输出目录 [计划.json]
+
+锁步模式（环境变量 QK_LOCKSTEP=1，2026-11-28 起录音一律用它，见 dsound_proxy.cpp 开头）：
+  计划先编译成「第几帧做什么」（compile_plan，每秒 60 帧），由程序里的假 dsound.dll 在每次 Present 时照做；
+  这里只负责启动、截图、看进度（卡住 3 分钟或钩子失败就马上停），录完把标记换成录音里的秒数。
 """
 import ctypes
 import json
@@ -119,6 +123,157 @@ def raw_to_wav(raw, info_path, wav_path):
     return info
 
 
+# ---------------------------------------------------------------- 锁步：计划 → 帧
+FPS = 60
+
+
+def compile_plan(plan):
+    """计划（模拟里的秒）→ [(帧, 动作, 参数)]。动作：down/up 虚拟键码、wheel 滚轮单位、mark 名字。
+    按键语义和下面 SendInput 版一样（社区版 0.1.14a：空格按住 = 细调油门，滚轮 1 单位 = 0.0001；G 按住 + 滚轮一下 = 测功机 ±100 转，一帧只认一下）"""
+    out, f = [], 0
+    dyno, fine = {"rpm": None}, {"t": 0.0}
+
+    def sec(x):
+        return int(round(x * FPS))
+
+    def add(op, arg):
+        out.append((f, op, arg))
+
+    for step in plan:
+        op = step[0]
+        if op == "wait":
+            f += sec(step[1])
+        elif op == "mark":
+            add("mark", step[1])
+        elif op == "shot":
+            pass
+        elif op == "tap":
+            add("down", VK[step[1]]); f += 3; add("up", VK[step[1]]); add("mark", "tap " + step[1]); f += 18
+        elif op == "hold":
+            add("mark", "hold " + step[1]); add("down", VK[step[1]])
+            f += sec(step[2])
+            add("up", VK[step[1]]); add("mark", "release " + step[1])
+        elif op in ("dyno_steps", "dyno_set"):
+            if op == "dyno_steps":
+                n = int(step[1])
+            else:
+                want = int(step[1])
+                if dyno["rpm"] is None:        # 先压到最低（1000 转）再往上数
+                    add("down", VK["G"]); f += 1
+                    for _ in range(120):
+                        add("wheel", -120); f += 1
+                    add("up", VK["G"]); f += 1
+                    dyno["rpm"] = 1000
+                n = (want - dyno["rpm"]) // 100
+                dyno["rpm"] += n * 100
+            if n:
+                add("down", VK["G"]); f += 1
+                for _ in range(abs(n)):
+                    add("wheel", 120 if n > 0 else -120); f += 1
+                add("up", VK["G"]); f += 1
+            add("mark", "dyno %s" % dyno["rpm"] if op == "dyno_set" else "dyno steps %d" % n)
+        elif op == "fine_on":
+            add("down", VK["SPACE"]); fine["t"] = 0.0; f += 6; add("mark", "fine on")
+        elif op == "fine_off":
+            add("up", VK["SPACE"]); add("mark", "fine off")
+        elif op == "fine_set":
+            units = int(round((step[1] - fine["t"]) / 0.0001))
+            if units:
+                add("wheel", units)
+            fine["t"] += units * 0.0001
+            f += 1
+            add("mark", "throttle %.4f" % fine["t"])
+        elif op == "seg":
+            f += sec(step[2]); add("mark", "seg_start " + step[1])
+            f += sec(step[3]); add("mark", "seg_end " + step[1])
+        elif op == "fine":
+            add("down", VK["SPACE"]); f += 6
+            add("wheel", int(round(step[1] / 0.0001))); add("mark", "fine throttle %s" % step[1])
+            f += sec(step[2])
+            add("up", VK["SPACE"]); add("mark", "release SPACE")
+        else:
+            raise ValueError("不认识的动作 %r" % (op,))
+    add("mark", "done")
+    f += 30
+    add("down", VK["ESC"]); f += 3; add("up", VK["ESC"])      # 正常退出：缓冲区 Release，文件收尾
+    return out, f
+
+
+def run_lockstep(root, env, out, plan):
+    frames, last = compile_plan(plan)
+    plan_path = os.path.abspath(os.path.join(out, "plan_frames.txt"))
+    with open(plan_path, "w", encoding="utf-8") as fh:
+        for fr, op, arg in frames:
+            fh.write("%d %s %s\n" % (fr, op, arg))
+    env["QK_LOCKSTEP"] = "1"
+    env["QK_PLAN"] = plan_path
+    raw = env["QK_DS_OUT"]
+    prog = raw + ".progress"
+    print(f"锁步：{len(frames)} 个动作，{last} 帧（模拟 {last / FPS:.0f} 秒）", flush=True)
+    t0 = time.perf_counter()
+    proc = subprocess.Popen([os.path.join(root, "bin", "engine-sim-app.exe")], cwd=os.path.join(root, "bin"), env=env)
+    hwnd = None
+    for _ in range(120):
+        time.sleep(0.5)
+        hwnd = find_window()
+        if hwnd or proc.poll() is not None:
+            break
+    if hwnd:
+        focus(hwnd)          # 输入是程序里直接发给窗口的，不靠焦点；这里只是让截图好看
+    last_txt, last_change, shot_t, n_shot, fail = None, time.perf_counter(), 0, 0, None
+    while proc.poll() is None:
+        time.sleep(2)
+        now = time.perf_counter()
+        txt = open(prog).read().strip() if os.path.exists(prog) else ""
+        if txt != last_txt:
+            last_txt, last_change = txt, now
+            print(f"{now - t0:7.0f}s 帧 / 计划 / 样本 / 断音: {txt}", flush=True)
+        if txt.startswith("FAIL"):
+            fail = txt
+        elif now - last_change > (180 if txt else 240):
+            fail = "卡住：%d 秒没有进度（%s）" % (now - last_change, txt or "一次 Present 都没有")
+        if fail:
+            print("停止：" + fail, flush=True)
+            proc.kill()
+            break
+        if now - shot_t > 20:
+            shot_t = now
+            try:
+                ImageGrab.grab().save(os.path.join(out, "shots", "%03d_%05.0f.png" % (n_shot, now - t0)))
+                n_shot += 1
+            except Exception as e:
+                print("shot failed", e, flush=True)
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    for extra in (".lockstep.log",):
+        if os.path.exists(raw + extra):
+            print(open(raw + extra, encoding="utf-8", errors="replace").read(), flush=True)
+    info = raw_to_wav(raw, raw + ".json", os.path.join(out, "capture.wav")) if os.path.exists(raw + ".json") else {}
+    events = []
+    if os.path.exists(raw + ".marks"):
+        for line in open(raw + ".marks", encoding="utf-8"):
+            pos, secs, fr, name = line.rstrip("\n").split("\t", 3)
+            events.append([float(secs), name])
+    # 和旧格式兼容（from_capture.load）：时间已经是录音里的秒，所以基准 0、速度 1
+    info = dict(info, start_qpc_s=0.0, speed=1.0)
+    json.dump({"t_base_qpc_s": 0.0, "events": events, "dsound": info, "lockstep": True},
+              open(os.path.join(out, "events.json"), "w"), ensure_ascii=False, indent=1)
+    for extra in ("", ".marks", ".progress"):
+        if extra and os.path.exists(raw + extra):
+            shutil.copy(raw + extra, os.path.join(out, "capture" + extra))
+    if os.path.exists(raw):
+        os.remove(raw)
+    print("dsound:", info, flush=True)
+    if fail or not events or events[-1][1] != "done":
+        print("没有录完", flush=True)
+        sys.exit(1)
+    if info.get("underrun_events", 0) > 1:
+        print("断音 %d 次（锁步下不该有）" % info["underrun_events"], flush=True)
+        sys.exit(1)
+
+
 # 时间都是「模拟里的秒」；机器慢（GitHub 的机器没显卡，画面只有 4–5 帧）时 QK_DS_SPEED 放慢播放指针，程序的模拟跟着慢，
 # 这里的按键时长也按同样的比例放长（墙上时间 = 模拟时间 / 速度）
 DEFAULT_PLAN = [
@@ -157,6 +312,10 @@ def main():
         t = time.perf_counter() - t_base
         events.append([round(t, 3), what])
         print(f"{t:8.2f}s  {what}", flush=True)
+
+    if os.environ.get("QK_LOCKSTEP") == "1":
+        run_lockstep(root, env, out, plan)
+        return
 
     if os.environ.get("QK_DIAG"):
         # 诊断：只启动、等 15 秒，看程序还活着没有（退出码）、截图

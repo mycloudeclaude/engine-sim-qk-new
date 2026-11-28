@@ -4,6 +4,16 @@
 // 播放指针追上了程序还没写的地方 = 断音（underrun），记下次数和位置，录完可以挑掉这些段。
 //
 // 环境变量：QK_DS_OUT（输出文件，默认 qk_dsound_capture.raw，旁边写一个 .json）、QK_DS_SPEED（默认 1）
+//
+// 锁步模式（QK_LOCKSTEP=1，2026-11-28 起录音一律用它）：
+//   按真实时间走的播放指针有问题——机器慢、程序每帧又至少模拟 1/30 秒（avgFramerate 限在 30 以上），
+//   模拟出来的比播放的多，合成器 1 秒的输入环形缓冲（不检查溢出）会被写满、绕回去覆盖 → 「pon」一声。
+//   锁步：假 d3d11 在每次 Present 时调 QkPresentEnd，这里把
+//     1) 程序看到的时间（RtlQueryPerformanceCounter，只对画画的主线程）往前推正好 1/60 秒，一帧之内时间不动；
+//     2) 播放指针往前推正好 1/60 秒的样本（44100 Hz = 735 个）；
+//     3) 按计划（QK_PLAN）在指定的帧往窗口 PostMessage 按键 / 滚轮（下一帧的 ProcessMessages 处理，帧级准确，不用前台焦点）。
+//   程序看到的是一台「每秒正好 60 帧、声卡正好 44.1 kHz」的理想机器：机器快慢只影响录多久，不影响声音。
+//   标记（mark）记在录音的样本位置上（<QK_DS_OUT>.marks），进度写 <QK_DS_OUT>.progress。
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
@@ -14,9 +24,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <cstdarg>
 #include <string>
 #include <thread>
 #include <vector>
+#include <fstream>
+#include <sstream>
 
 namespace {
 
@@ -47,6 +60,8 @@ public:
         m_primary = (desc->dwFlags & DSBCAPS_PRIMARYBUFFER) != 0;
         m_speed = std::atof(envOr("QK_DS_SPEED", "1").c_str());
         if (m_speed <= 0) m_speed = 1;
+        m_lockstep = envOr("QK_LOCKSTEP", "0") == "1";
+        if (m_lockstep) m_speed = 1;
         std::lock_guard<std::mutex> l(g_listMutex);
         m_index = g_bufferCount++;
         g_buffers.push_back(this);
@@ -156,9 +171,9 @@ public:
         if (m_outPath.empty()) return;
         FILE *f = std::fopen((m_outPath + ".json").c_str(), "w");
         if (!f) return;
-        std::fprintf(f, "{\"rate\": %lu, \"channels\": %u, \"bits\": %u, \"speed\": %.4f, \"buffer_bytes\": %lu, "
+        std::fprintf(f, "{\"lockstep\": %s, \"rate\": %lu, \"channels\": %u, \"bits\": %u, \"speed\": %.4f, \"buffer_bytes\": %lu, "
                         "\"start_qpc_s\": %.6f, \"frames\": %llu, \"underrun_frames\": %llu, \"underrun_events\": %llu, \"underruns\": [",
-            (unsigned long)m_fmt.nSamplesPerSec, m_fmt.nChannels, m_fmt.wBitsPerSample, m_speed, (unsigned long)m_size,
+            m_lockstep ? "true" : "false", (unsigned long)m_fmt.nSamplesPerSec, m_fmt.nChannels, m_fmt.wBitsPerSample, m_speed, (unsigned long)m_size,
             m_startQpc, (unsigned long long)m_framesOut, (unsigned long long)m_underrunFrames, (unsigned long long)m_underrunEvents);
         std::lock_guard<std::mutex> l(m_evMutex);
         for (size_t i = 0; i < m_underrunAt.size() && i < 2000; ++i) std::fprintf(f, "%s%llu", i ? ", " : "", m_underrunAt[i]);
@@ -178,9 +193,43 @@ private:
         if (m_index > 0) out += "." + std::to_string(m_index);
         m_outPath = out;
         m_out = std::fopen(out.c_str(), "wb");
+        if (m_lockstep) return;          // 锁步：不开线程，Present 一次推一帧（advance）
         m_run = true;
         m_thread = std::thread([this] { loop(); });
     }
+
+public:
+    bool capturing() const { return m_playing && m_looping && !m_primary && m_out != nullptr; }
+    unsigned long long framesOut() const { return m_framesOut; }
+    DWORD rate() const { return m_fmt.nSamplesPerSec; }
+    unsigned long long underrunEvents() const { return m_underrunEvents; }
+
+    // 锁步：播放指针往前走 frames 个样本，走过的原样写进文件（和 loop() 里一样）
+    void advance(unsigned long long frames) {
+        if (!capturing()) return;
+        const DWORD align = m_fmt.nBlockAlign ? m_fmt.nBlockAlign : 4;
+        unsigned long long play = m_playPos.load();
+        for (unsigned long long k = 0; k < frames; ++k) {
+            const DWORD off = (DWORD)(play % m_size);
+            std::fwrite(m_data.data() + off, 1, align, m_out);
+            if (m_anyWrite && play + align > m_writtenTo.load()) {
+                if (!m_inUnderrun) {
+                    ++m_underrunEvents;
+                    std::lock_guard<std::mutex> l(m_evMutex);
+                    m_underrunAt.push_back(m_framesOut);
+                }
+                m_inUnderrun = true;
+                ++m_underrunFrames;
+            }
+            else m_inUnderrun = false;
+            play += align;
+            ++m_framesOut;
+        }
+        m_playPos = play;
+        if (++m_advCalls % 60 == 0) { std::fflush(m_out); writeInfo(); }
+    }
+
+private:
 
     // 播放指针按（放慢后的）真实时间往前走，走过的那段原样写进文件
     void loop() {
@@ -238,6 +287,8 @@ private:
     std::string m_outPath;
     unsigned long long m_framesOut = 0, m_underrunFrames = 0, m_underrunEvents = 0;
     bool m_inUnderrun = false;
+    bool m_lockstep = false;
+    unsigned long long m_advCalls = 0;
     std::mutex m_evMutex;
     std::vector<unsigned long long> m_underrunAt;
 };
@@ -274,6 +325,163 @@ private:
     std::atomic<ULONG> m_ref{1};
 };
 
+
+// ============================================================== 锁步（QK_LOCKSTEP=1）
+// 计划文件（QK_PLAN，community_capture.py 生成）：每行「帧号 动作 参数」，帧号从第一次 Present 算起（第 0 帧）：
+//   down VK / up VK（虚拟键码，十进制）、wheel 数值（WHEEL_DELTA 单位，可正可负）、mark 名字（名字可带空格）
+struct PlanItem { unsigned long long frame; std::string op; std::string arg; };
+
+std::vector<PlanItem> g_plan;
+size_t g_planPos = 0;
+unsigned long long g_frame = 0;
+bool g_lsStarted = false;
+DWORD g_mainTid = 0;
+volatile LONG g_inPresent = 0;
+volatile LONGLONG g_vqpc = 0;
+LONGLONG g_qpcBase = 0, g_qpcFreq = 0;
+HWND g_hwnd = nullptr;
+std::string g_outBase;
+FILE *g_marks = nullptr;
+
+void lsLog(const char *fmt, ...) {
+    FILE *f = std::fopen((g_outBase + ".lockstep.log").c_str(), "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    std::vfprintf(f, fmt, ap);
+    va_end(ap);
+    std::fputc('\n', f);
+    std::fclose(f);
+}
+
+typedef LONG(NTAPI *PFN_NtQPC)(PLARGE_INTEGER, PLARGE_INTEGER);
+PFN_NtQPC g_ntQpc = nullptr;
+
+LONGLONG realQpc() {
+    LARGE_INTEGER c, f;
+    g_ntQpc(&c, &f);
+    if (f.QuadPart == g_qpcFreq || f.QuadPart == 0) return c.QuadPart;
+    return (LONGLONG)((double)c.QuadPart * (double)g_qpcFreq / (double)f.QuadPart);
+}
+
+// 换掉 ntdll!RtlQueryPerformanceCounter（kernel32 / KernelBase 的 QueryPerformanceCounter、std::chrono 最后都到这里）：
+// 主线程（画画、模拟、处理输入的那个）在 Present 之外看到的是虚拟时间；其他线程、以及 Present 里面（显卡驱动可能要等时间）看到真实时间
+BOOLEAN NTAPI fakeRtlQpc(PLARGE_INTEGER c) {
+    if (GetCurrentThreadId() == g_mainTid && g_inPresent == 0) c->QuadPart = g_vqpc;
+    else c->QuadPart = realQpc();
+    return TRUE;
+}
+
+bool installQpcHook() {
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    g_ntQpc = (PFN_NtQPC)GetProcAddress(nt, "NtQueryPerformanceCounter");
+    void *target = (void *)GetProcAddress(nt, "RtlQueryPerformanceCounter");
+    if (!g_ntQpc || !target) { lsLog("找不到 NtQueryPerformanceCounter / RtlQueryPerformanceCounter"); return false; }
+    unsigned char patch[12] = {0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0};   // mov rax, imm64; jmp rax
+    void *fn = (void *)&fakeRtlQpc;
+    std::memcpy(patch + 2, &fn, 8);
+    DWORD old;
+    if (!VirtualProtect(target, sizeof(patch), PAGE_EXECUTE_READWRITE, &old)) { lsLog("VirtualProtect 失败 %lu", GetLastError()); return false; }
+    std::memcpy(target, patch, sizeof(patch));
+    VirtualProtect(target, sizeof(patch), old, &old);
+    FlushInstructionCache(GetCurrentProcess(), target, sizeof(patch));
+    // 自检：主线程现在调 QueryPerformanceCounter 应该拿到虚拟时间
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    const bool ok = t.QuadPart == g_vqpc;
+    lsLog("QPC 钩子：%s（QueryPerformanceCounter = %lld，虚拟 = %lld，频率 %lld）", ok ? "好" : "没生效", t.QuadPart, (LONGLONG)g_vqpc, g_qpcFreq);
+    return ok;
+}
+
+void loadPlan() {
+    const std::string path = envOr("QK_PLAN", "");
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream ss(line);
+        PlanItem it;
+        ss >> it.frame >> it.op;
+        std::getline(ss, it.arg);
+        while (!it.arg.empty() && (it.arg[0] == ' ' || it.arg[0] == '\t')) it.arg.erase(0, 1);
+        while (!it.arg.empty() && (it.arg.back() == '\r' || it.arg.back() == '\n')) it.arg.pop_back();
+        g_plan.push_back(it);
+    }
+    lsLog("计划 %s：%zu 条，最后一帧 %llu", path.c_str(), g_plan.size(), g_plan.empty() ? 0ULL : g_plan.back().frame);
+}
+
+FakeBuffer *captureBuffer() {
+    std::lock_guard<std::mutex> l(g_listMutex);
+    for (auto *b : g_buffers) if (b->capturing()) return b;
+    return nullptr;
+}
+
+void doItem(const PlanItem &it) {
+    if (it.op == "down" || it.op == "up") {
+        const WPARAM vk = (WPARAM)std::atoi(it.arg.c_str());
+        const UINT scan = MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_VSC);
+        const LPARAM lp = it.op == "down" ? (LPARAM)(1 | (scan << 16)) : (LPARAM)(0xC0000001u | (scan << 16));
+        PostMessageW(g_hwnd, it.op == "down" ? WM_KEYDOWN : WM_KEYUP, vk, lp);
+    }
+    else if (it.op == "wheel") {
+        long v = std::atol(it.arg.c_str());
+        while (v != 0) {      // 一条消息最多 ±32000；同一帧里几条加起来（程序按一帧的滚轮总量算）
+            const long d = v > 32000 ? 32000 : (v < -32000 ? -32000 : v);
+            PostMessageW(g_hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)(short)d), 0);
+            v -= d;
+        }
+    }
+    else if (it.op == "mark") {
+        FakeBuffer *b = captureBuffer();
+        const unsigned long long pos = b ? b->framesOut() : 0;
+        const double rate = b ? (double)b->rate() : 44100.0;
+        if (g_marks) { std::fprintf(g_marks, "%llu\t%.6f\t%llu\t%s\n", pos, pos / rate, g_frame, it.arg.c_str()); std::fflush(g_marks); }
+    }
+}
+
+void presentEnd(HWND hwnd) {
+    if (!g_lsStarted) {
+        g_lsStarted = true;
+        g_mainTid = GetCurrentThreadId();
+        g_hwnd = hwnd;
+        LARGE_INTEGER f, c;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&c);
+        g_qpcFreq = f.QuadPart;
+        g_qpcBase = c.QuadPart;
+        g_vqpc = g_qpcBase;
+        g_outBase = envOr("QK_DS_OUT", "qk_dsound_capture.raw");
+        g_marks = std::fopen((g_outBase + ".marks").c_str(), "w");
+        loadPlan();
+        g_frame = 0;
+        if (!installQpcHook()) {
+            // 钩子不成功 = 程序还按真实时间算帧长，模拟和播放对不上（又会溢出、爆音）：不录，马上退出
+            lsLog("FAIL QPC 钩子失败：不能保证锁步，退出");
+            g_plan.clear();
+            PlanItem esc{0, "down", "27"};
+            doItem(esc);
+            if (FILE *f = std::fopen((g_outBase + ".progress").c_str(), "w")) { std::fprintf(f, "FAIL qpc\n"); std::fclose(f); }
+            return;
+        }
+    }
+    else {
+        ++g_frame;
+        g_vqpc = g_qpcBase + (LONGLONG)((g_frame * (unsigned long long)g_qpcFreq) / 60ULL);
+        if (FakeBuffer *b = captureBuffer()) {
+            const unsigned long long r = b->rate();
+            b->advance((g_frame * r) / 60ULL - ((g_frame - 1) * r) / 60ULL);
+        }
+    }
+    while (g_planPos < g_plan.size() && g_plan[g_planPos].frame <= g_frame) doItem(g_plan[g_planPos++]);
+    if (g_frame % 30 == 0) {
+        FakeBuffer *b = captureBuffer();
+        if (FILE *f = std::fopen((g_outBase + ".progress").c_str(), "w")) {
+            std::fprintf(f, "%llu %zu %zu %llu %llu\n", g_frame, g_planPos, g_plan.size(), b ? b->framesOut() : 0ULL, b ? b->underrunEvents() : 0ULL);
+            std::fclose(f);
+        }
+    }
+}
+
 const GUID kDeviceGuid = {0x7a1c0e51, 0x4b2d, 0x4c3e, {0x9a, 0x11, 0x51, 0x4b, 0x43, 0x41, 0x50, 0x31}};
 
 }  // namespace
@@ -309,6 +517,14 @@ HRESULT WINAPI DirectSoundEnumerateW(LPDSENUMCALLBACKW cb, LPVOID ctx) {
     }
     return DS_OK;
 }
+
+// 假 d3d11 的 Present 前后调这两个（锁步模式）
+void WINAPI QkPresentBegin() { InterlockedIncrement(&g_inPresent); }
+void WINAPI QkPresentEnd(HWND hwnd) {
+    InterlockedDecrement(&g_inPresent);
+    presentEnd(hwnd);
+}
+int WINAPI QkLockstepEnabled() { return envOr("QK_LOCKSTEP", "0") == "1" ? 1 : 0; }
 
 HRESULT WINAPI GetDeviceID(LPCGUID, LPGUID dest) {
     if (dest) *dest = kDeviceGuid;

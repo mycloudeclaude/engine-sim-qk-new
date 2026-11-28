@@ -5,3 +5,6 @@ EXPORTS
     DirectSoundEnumerateW    @3
     GetDeviceID              @9
     DirectSoundCreate8       @11
+    QkPresentBegin
+    QkPresentEnd
+    QkLockstepEnabled

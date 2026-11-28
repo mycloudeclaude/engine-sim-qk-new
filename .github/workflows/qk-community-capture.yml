@@ -18,8 +18,11 @@ on:
         description: "顺便录油门档位研究（3 个转速 × 12 档）"
         default: "yes"
       speed:
-        description: "播放指针速度（机器慢就放慢，程序的模拟跟着慢）"
-        default: "0.1"
+        description: "（锁步后不用了）"
+        default: "1"
+      idle_secs:
+        description: "idle 模式录几秒怠速"
+        default: "12"
 
 permissions:
   contents: write
@@ -72,8 +75,9 @@ jobs:
           Copy-Item d3b\Release\d3d11.dll "$root\bin\"
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           New-Item -ItemType Directory -Force capture_out | Out-Null
+          $env:QK_LOCKSTEP = "1"        # 锁步（2026-11-28）：程序看到的是正好 60 帧/秒的理想机器，机器快慢不影响声音；QK_DS_SPEED 不再用
           $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
-          $isecs = "12"
+          $isecs = "${{ inputs.idle_secs || '12' }}"
           # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"speed": .., "idle_secs": ..}）
           if ("${{ github.event_name }}" -eq "push" -and (Test-Path tools\capture\push_opts.json)) {
             $o = Get-Content tools\capture\push_opts.json | ConvertFrom-Json
