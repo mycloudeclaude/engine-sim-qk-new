@@ -71,9 +71,17 @@ jobs:
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           New-Item -ItemType Directory -Force capture_out | Out-Null
           $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
+          $isecs = "12"
+          # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"speed": .., "idle_secs": ..}）
+          if ("${{ github.event_name }}" -eq "push" -and (Test-Path tools\capture\push_opts.json)) {
+            $o = Get-Content tools\capture\push_opts.json | ConvertFrom-Json
+            if ($o.speed) { $env:QK_DS_SPEED = "$($o.speed)" }
+            if ($o.idle_secs) { $isecs = "$($o.idle_secs)" }
+          }
+          Write-Host "speed $env:QK_DS_SPEED idle_secs $isecs"
           $preset = "${{ inputs.preset || 'f136e' }}"
           $mode = "${{ inputs.mode || 'idle' }}"
-          $opt = if ($mode -eq "idle") { "--idle" } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
+          $opt = if ($mode -eq "idle") { "--idle --idle-secs=$isecs" } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
           python tools\capture\make_capture_job.py presets\$preset job.json $opt
           python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out job.json
           Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue

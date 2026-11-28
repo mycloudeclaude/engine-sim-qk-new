@@ -27,9 +27,10 @@ def main():
     head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5],
             ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"]]
     if idle_only:
-        plan = head + [["wait", 12.0], ["mark", "idle end"], ["wait", 1]]
+        isecs = float(next((a.split("=")[1] for a in sys.argv if a.startswith("--idle-secs=")), 12))
+        plan = head + [["wait", isecs], ["mark", "idle end"], ["wait", 1]]
         json.dump(plan, open(out, "w"), indent=0)
-        print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + 12 + 1))
+        print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + isecs + 1))
         return
     plan = head + [["wait", 8.0], ["mark", "idle end"],
             ["mark", "limiter"], ["hold", "R", 4.0], ["mark", "limiter end"], ["wait", 4.0],
