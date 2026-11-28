@@ -80,6 +80,7 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
     os.makedirs(raw, exist_ok=True)
     os.makedirs(study, exist_ok=True)
     start = {}
+    segs = {}
     rows = []
     levels = [float(t) for t in cfg["throttle"]]
     for t, e in marks:
@@ -88,6 +89,7 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
         elif e.startswith("seg_end "):
             name = e[8:]
             a, b = start[name], t
+            segs[name] = (int(a * sr), int(b * sr))
             seg = x[int(a * sr):int(b * sr)]
             base = os.path.basename(name)
             thr = int(base[1:4]) / 100.0
@@ -135,22 +137,35 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
     cyl = cfg.get("cylinders", 8)
     # 找怠速转速的范围按这台车的怠速定（以前写死 400–1600，F1 V12 怠速 3840、CC850 1790 都会找错）
     ir = float(cfg.get("idle", {}).get("rpm", 900))
-    rlo, rhi = 0.4 * ir, max(1600.0, 2.5 * ir)
+    rlo, rhi = 0.4 * ir, max(1700.0, 1.7 * ir)   # 上限再宽会把 2 倍认成怠速（60° V6 1420 → 2840）
     # 社区版着车后先冲高再回落（F136E 约 6.5 秒才稳）：起动声放到稳住为止，怠速循环从稳了以后取（和 cut_idle.py 一样）
     y = xs[int(t_start * sr):int(t_idle_end * sr)]
     final = firing_rpm(y[-int(6 * sr):].astype(np.float64), sr, cyl, rlo, rhi)
     crank_end = t_rel - t_start
+    # 2 秒窗的分辨率是 0.5 Hz = 60/缸数 转；4 缸 990 转时 2% 不到 2 格，会一直判成「没稳」
+    tol = max(0.02 * final, 2 * 60.0 / cyl + 1)
     steady = None
-    tt = crank_end + 0.5
-    while tt + 2 <= len(y) / sr - 1:
-        if all(abs(firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, rlo, rhi) - final) <= 0.02 * final
-               for u in np.arange(tt, len(y) / sr - 2, 0.5)):
+    us = np.arange(crank_end + 0.5, len(y) / sr - 2, 0.5)
+    rr = [firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, rlo, rhi) for u in us]
+    for i, tt in enumerate(us):
+        # 第一个窗必须在范围内；后面允许个别窗找错（例如找到 1.5 倍的谐波），最多 10%
+        bad = [abs(r - final) > tol for r in rr[i:]]
+        if not bad[0] and sum(bad) <= max(1, len(bad) // 10):
             steady = tt
             break
-        tt += 0.5
     if steady is None or steady > len(y) / sr - 4:
         raise SystemExit("怠速一直没稳住（最后 6 秒 %.0f 转）" % final)
     idle_rpm = firing_rpm(y[int((steady + 1) * sr):int((steady + 4) * sr)].astype(np.float64), sr, cyl, rlo, rhi)
+    # 自检：同一个找法用在转速已知（测功机定住）的油门 0 分层上，必须找对
+    near = [(abs(int(k.split("_")[1]) - idle_rpm), k) for k in segs if k.startswith("t000_")]
+    if near:
+        k = min(near)[1]
+        a, b = segs[k]
+        got = firing_rpm(x[a:b].astype(np.float64), sr, cyl, rlo, rhi)
+        want = int(k.split("_")[1])
+        print(f"怠速找法自检：{k} 找到 {got:.0f} 转")
+        if abs(got / want - 1) > 0.03:
+            raise SystemExit(f"怠速转速的找法在 {k} 上找错了（{got:.0f}），怠速 {idle_rpm:.0f} 不可信")
     tr_idle = "[idle] t=%.2f rpm=%d\n" % (crank_end, idle_rpm)
     tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (q, idle_rpm) for q in np.arange(crank_end, t_idle_end - t_start, 0.5))
     tr_idle += "[steady] t=%.2f rpm=%d\n" % (steady, idle_rpm)
