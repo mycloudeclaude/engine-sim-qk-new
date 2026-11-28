@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把录好的车型（out/<key>/）打成晴空 r313 的「声浪资源包」目录（之后用晴空的 pack.py 出 zip + SQL）。
 
-用法：python3 tools/es-record/make_res_packs.py 输出目录 [版本号]
+用法：python3 tools/es-record/make_res_packs.py 输出目录 [版本号] [仪表盘目录] [--only 包id,包id]
 分包（所有者 2026-11-25 定）：雷克萨斯 LFA 留在仪表盘包里；另外 8 款按巡航转速分两个包。
 每个资源包：manifest.json（provides engine，meta.engine = {api, cars: {key: {name, cylinders, layout, idle, limiter, cruise}}}）、
 thumb.webp、<key>/engine.lua + <key>/*.flac、licenses/。仪表盘用 r:require("<key>/engine")、r:path("<key>/文件")。
@@ -15,6 +15,8 @@ NAMES = dict(emira='路特斯 Emira V6', m177='奔驰 M177 V8', cc850='柯尼塞
 SETS = {
     'engine_set_low': ('声浪包·低转巡航', ['g63v12', 'm177', 'emira', 'f136e', 'v6imp'], '巡航转速低（约 1700–2900 转起）的五款：大排量 V12 / V8 和两台 V6'),
     'engine_set_high': ('声浪包·高转巡航', ['ae86', 'cc850', 'boxer4', 'f1v12'], '巡航转速高（约 3000 转以上）的四款：高转四缸、超跑 V8、F1 V12'),
+    # 所有者 2026-11-28：单独一个 F430，带音色校准（消音器 / 高频 / 低音，tone_cal.py），上车对比改善了没有
+    'engine_f430': ('法拉利 F430 声浪（音色校准试听）', ['f136e'], '带按真车排气录音算的音色校准（模拟消音器、高频校准、低音），要仪表盘 v28 以上才用得上这些开关'),
 }
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc'
 
@@ -58,10 +60,17 @@ def car_info(k, src):
 
 
 def main():
+    only = None
+    if '--only' in sys.argv:
+        i = sys.argv.index('--only')
+        only = sys.argv[i + 1].split(',')
+        del sys.argv[i:i + 2]
     out = sys.argv[1]
     ver = int(sys.argv[2]) if len(sys.argv) > 2 else 2
     for pid, (title, keys, desc) in SETS.items():
-        accent = (255, 140, 40) if 'high' in pid else (90, 180, 255)
+        if only and pid not in only:
+            continue
+        accent = (255, 140, 40) if 'high' in pid else ((230, 40, 40) if 'f430' in pid else (90, 180, 255))
         d = os.path.join(out, pid)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(os.path.join(d, 'licenses'))
@@ -73,10 +82,13 @@ def main():
                 if f.endswith('.flac') or f == 'engine.lua':
                     shutil.copy(os.path.join(src, f), os.path.join(d, k, f))
             info = car_info(k, src)
+            if pid == 'engine_f430':
+                info['name'] = NAMES[k] + '（校准）'
             car_thumb(os.path.join(d, k, 'thumb.webp'), k, info, accent)
             meta = {kk: info[kk] for kk in ('cylinders', 'layout', 'idle', 'limiter', 'cruise')}
             meta['api'] = 1
-            items.append({"id": k, "name": NAMES[k], "thumb": k + "/thumb.webp", "entry": k + "/engine.lua", "meta": meta})
+            nm = NAMES[k] + ('（校准）' if pid == 'engine_f430' else '')      # 和低转包里那台分得清
+            items.append({"id": k, "name": nm, "thumb": k + "/thumb.webp", "entry": k + "/engine.lua", "meta": meta})
             lic += ['== %s (%s) ==' % (NAMES[k], k), open(os.path.join(ROOT, 'presets', k, 'README.md')).read().strip(), '']
         open(os.path.join(d, 'licenses', 'SOURCES.txt'), 'w').write('\n'.join(lic))
         shutil.copy(os.path.join(ROOT, 'LICENSE'), os.path.join(d, 'licenses', 'LICENSE_engine-sim.txt'))

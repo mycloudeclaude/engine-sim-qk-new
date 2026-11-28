@@ -122,4 +122,8 @@ return {
   car = {mass = 1614, gears = {3.23, 2.19, 1.61, 1.23, 0.97, 0.8}, final = 3.42, tireR = 0.254, cd = 0.3, area = 2.32, roll = 200.0, shift = 0.15, grip = 0.75},
   cruise = 2610, layout = "front",   -- 舒服的巡航转速下限（不发抖）；发动机位置（声场用）
   -- 测出来的：怠速 888 转（怠速油门 0），转动惯量 0.302
+  -- 音色校准（tools/es-record/analysis/tone_cal.py；附加处理，车机上能关）：A 消音器（固定共振）、B 高频、低音（按负载 L 插值）、整体增益（按 L 的表）
+  tone = {notches = {},
+          hf = {f = 1500.0, idle = 0.0, load = 0.0}, bass = {f = 160.0, idle = 0.0, load = 0.0},
+          makeupL = {{0.0, 1.0}, {0.25, 1.0}, {0.5, 1.0}, {0.75, 1.0}, {1.0, 1.0}}, makeupStart = 1.0, makeupLNoBass = {{0.0, 1.0}, {0.25, 1.0}, {0.5, 1.0}, {0.75, 1.0}, {1.0, 1.0}}, makeupStartNoBass = 1.0},
 }

@@ -3,6 +3,12 @@
 -- 规则（engine-sim-qk/AGENTS.md）：声音必须和 engine-sim 图形版一致。
 --   素材是图形版同样的算法录的（自动音量开、44.1 kHz、16 位），这里只做「按转速、油门挑素材、交叉淡化」，
 --   不加均衡、压缩、低音、混响。回火（engine-sim 没有）是用户要求的附加音效，可以关。
+--   音色校准（所有者 2026-11-28 要求，附加处理，每项都能关；参数在 engine.lua 的 tone，tools/es-record/analysis/tone_cal.py 按真车排气麦算的）：
+--     A 模拟消音器：固定共振尖峰（engine-sim 排气管 / 冲击响应留下的哨音）用窄带衰减压到真车水平
+--     B 高频校准、低音：高架 / 低架，按负载 L 在「怠速」「加油」两组值之间插（真车怠速闷、低音重，加油高频多）
+--     整体增益：低音提升后峰值压回原来（按 L 的表；起动声单独一个）
+--     C 真实音量起伏：−D × (1 − L) dB（D = 0 / 5 / 10 / 15）；起动声不压，着车那一下照样冲
+--   L = 0.7 × min(1, 踏板 / 0.4) + 0.3 × min(1, (转速 − 怠速) / (0.6 × 转速范围))；怠速 0，限速器 1
 --
 -- 用法：
 --   local ES = require("lib/enginesound")
@@ -72,7 +78,28 @@ function M.new(ctx, src, opts, onReady)
     -- 先降 0.5 dB，让限幅器碰不到单段素材（否则每个尖峰都被它压一下，和图形版不一样）
     self.level = ctx:createGain()
     self.level.gain.value = 0.944
-    self.out:connect(self.level)
+    -- 音色校准：out → 消音器（peaking × n）→ 高架 → 低架 → 整体增益 → 音量起伏 → level
+    self.tone = def.tone
+    self.topt = {muffler = opts.muffler ~= false, hfcal = opts.hfcal ~= false, bass = opts.bass ~= false, dyn = tonumber(opts.dyn) or 0}
+    local prev = self.out
+    local function bq(kind, f, q)
+        local b = ctx:createBiquadFilter()
+        b.type = kind; b.frequency.value = f; b.Q.value = q or 0.7071; b.gain.value = 0
+        prev:connect(b); prev = b
+        return b
+    end
+    self.notchN = {}
+    if self.tone then
+        for _, n in ipairs(self.tone.notches or {}) do self.notchN[#self.notchN + 1] = {node = bq("peaking", n.f, n.q), g = n.g} end
+        self.hfN = bq("highshelf", self.tone.hf.f)
+        self.bassN = bq("lowshelf", self.tone.bass.f)
+    end
+    self.mk = ctx:createGain()
+    self.dyn = ctx:createGain()
+    prev:connect(self.mk)
+    self.mk:connect(self.dyn)
+    self.dyn:connect(self.level)
+    self.L = 0
     self.level:connect(opts.destination or ctx.destination)
 
     -- 回火（附加音效，engine-sim 没有）：带通噪声的短脉冲，接在总输出上
@@ -168,11 +195,57 @@ function M:start()
     s:start(t)
     self.startSrc = s
     self.startUntil = t + self.def.startIdleAt
+    self:toneUpdate(0, true, 0.005)       -- 起动声用怠速那组音色 + 自己的整体增益，不压音量
     self.out.gain:cancelScheduledValues(t)
     self.out.gain:setValueAtTime(1, t)
 end
 
 function M:starting() return not self.ready or self.ctx.currentTime < self.startUntil end
+
+-- 音色校准的开关：{muffler = bool, hfcal = bool, bass = bool, dyn = 0 / 5 / 10 / 15}
+function M:setTone(o)
+    for k, v in pairs(o or {}) do self.topt[k] = v end
+    self.topt.dyn = tonumber(self.topt.dyn) or 0
+    self:toneUpdate(self.L or 0, self:starting(), 0.08)
+end
+
+-- 负载 L（0 怠速 … 1 大油门 / 高转速），音色和「真实音量起伏」共用
+function M:loadOf(mode, rpm, pedal)
+    if mode == "idle" or mode == "off" or mode == "start" then return 0 end
+    if mode == "limiter" then return 1 end
+    local def = self.def
+    local span = math.max(1, def.limiter - def.idle)
+    local lp = math.min(1, (pedal or 0) / 0.4)
+    local lr = math.min(1, math.max(0, (rpm - def.idle) / (0.6 * span)))
+    return clamp(0.7 * lp + 0.3 * lr, 0, 1)
+end
+
+function M:toneUpdate(L, starting, tau)
+    if not self.mk then return end
+    local ctx, T, o = self.ctx, self.tone, self.topt
+    local t = ctx.currentTime
+    tau = tau or 0.12
+    local useBass, anyAB = false, false
+    if T then
+        for _, n in ipairs(self.notchN) do n.node.gain:setTargetAtTime(o.muffler and n.g or 0, t, tau) end
+        local gh = T.hf.idle + (T.hf.load - T.hf.idle) * L
+        local gb = T.bass.idle + (T.bass.load - T.bass.idle) * L
+        self.hfN.gain:setTargetAtTime(o.hfcal and gh or 0, t, tau)
+        self.bassN.gain:setTargetAtTime(o.bass and gb or 0, t, tau)
+        useBass = o.bass and (T.bass.idle > 0 or T.bass.load > 0)
+        anyAB = (o.muffler and #self.notchN > 0) or (o.hfcal and (T.hf.idle < 0 or T.hf.load < 0))
+    end
+    local mk = 1
+    if useBass then
+        mk = starting and T.makeupStart or interp(T.makeupL, L)
+    elseif anyAB then
+        mk = starting and T.makeupStartNoBass or interp(T.makeupLNoBass, L)
+    end
+    self.mk.gain:setTargetAtTime(mk, t, tau)
+    -- C：起动声不压；之后按 L
+    local db = starting and 0 or -(o.dyn or 0) * (1 - L)
+    self.dyn.gain:setTargetAtTime(10 ^ (db / 20), t, starting and 0.05 or 0.2)
+end
 
 -- 一下回火：带通噪声，「啪」高、「嘭」低
 local function pop(self, t, big, amp)
@@ -238,6 +311,8 @@ function M:update(dt, st)
     end
     local tau = 0.025
     for i, lp in ipairs(self.loops) do lp.gain:setTargetAtTime(g[i], t, tau) end
+    self.L = self:loadOf(mode, rpm, st.pedal)
+    self:toneUpdate(self.L, mode == "start")
     self.idleG.gain:setTargetAtTime(gIdle, t, 0.06)
     self.limG.gain:setTargetAtTime(gLim, t, 0.03)
 
@@ -261,9 +336,12 @@ function M:release()
     for _, lp in ipairs(self.loops or {}) do dis(lp) end
     dis(self.idleSrc); dis(self.idleG); dis(self.limSrc); dis(self.limG); dis(self.startSrc)
     dis(self.out); dis(self.level)
+    for _, n in ipairs(self.notchN or {}) do dis(n.node) end
+    dis(self.hfN); dis(self.bassN); dis(self.mk); dis(self.dyn)
     for _, b in ipairs(self.bufs or {}) do pcall(function() b:release() end) end
     self.bufs, self.loops, self.idleSrc, self.limSrc, self.startSrc, self.startBuf, self.noise = {}, nil, nil, nil, nil, nil, nil
     self.idleG, self.limG, self.out, self.level = nil, nil, nil, nil
+    self.notchN, self.hfN, self.bassN, self.mk, self.dyn = {}, nil, nil, nil, nil
     self.ready = false
 end
 
