@@ -10,10 +10,17 @@ record_preset.py --capture 目录 会调用这里。
 """
 import csv
 import json
+import sys
 import os
 
 import numpy as np
 from scipy.io import wavfile
+
+for _s in (sys.stdout, sys.stderr):      # Windows 机器的控制台是 cp1252，打印中文会崩
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 
 def load(capdir):

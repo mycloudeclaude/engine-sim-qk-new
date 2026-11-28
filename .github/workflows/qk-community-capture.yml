@@ -30,6 +30,9 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
+    env:
+      PYTHONUTF8: "1"            # Windows 控制台默认 cp1252，打印中文会崩（2026-11-28 两次因此失败）
+      PYTHONIOENCODING: "utf-8"
     timeout-minutes: ${{ (inputs.mode || 'idle') == 'idle' && 30 || 200 }}
     steps:
       - uses: actions/checkout@v4

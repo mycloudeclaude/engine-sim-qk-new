@@ -9,6 +9,12 @@
 import json
 import sys
 
+for _s in (sys.stdout, sys.stderr):      # Windows 机器的控制台是 cp1252，打印中文会崩
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 
 def main():
     preset, out = sys.argv[1], sys.argv[2]

@@ -20,6 +20,12 @@ sys.path.insert(0, HERE)
 from from_capture import firing_rpm, load          # noqa: E402
 from record_preset import loop_cut, write_flac     # noqa: E402
 
+for _s in (sys.stdout, sys.stderr):      # Windows 机器的控制台是 cp1252，打印中文会崩
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 
 def main():
     capdir, preset, out = sys.argv[1], sys.argv[2], sys.argv[3]

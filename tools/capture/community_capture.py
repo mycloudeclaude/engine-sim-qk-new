@@ -29,6 +29,12 @@ import wave
 import numpy as np
 from PIL import ImageGrab
 
+for _s in (sys.stdout, sys.stderr):      # Windows 机器的控制台是 cp1252，打印中文会崩
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 # ---------------------------------------------------------------- 输入（SendInput，扫描码）
