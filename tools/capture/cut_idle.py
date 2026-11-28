@@ -34,8 +34,9 @@ def main():
     start_secs = crank + 1.5
     loop_from = max(cfg["idle"]["loop_from"], start_secs + 1.0)
     cyl = cfg.get("cylinders", 8)
-    rpm = firing_rpm(y[int(loop_from * sr):int((loop_from + 3) * sr)].astype(np.float64), sr, cyl)
-    rpm_end = firing_rpm(y[-int(4 * sr):].astype(np.float64), sr, cyl)
+    # 怠速只在 400–1600 转里找（范围放大会抓到 3 倍谐波）
+    rpm = firing_rpm(y[int(loop_from * sr):int((loop_from + 3) * sr)].astype(np.float64), sr, cyl, 400, 1600)
+    rpm_end = firing_rpm(y[-int(4 * sr):].astype(np.float64), sr, cyl, 400, 1600)
     st = y[:int(start_secs * sr)].astype(np.float64).copy()
     n = int(0.08 * sr)
     st[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2

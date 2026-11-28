@@ -20,6 +20,8 @@ def load(capdir):
     sr, x = wavfile.read(os.path.join(capdir, "capture.wav"))
     if x.ndim > 1:
         x = x[:, 0]
+    if x.dtype == np.int16:
+        x = x.astype(np.float32) / 32768.0   # 和 es-record 一样存 ±1 的浮点（write_flac 再 ×32768 取整，一位不差）
     ev = json.load(open(os.path.join(capdir, "events.json"), encoding="utf-8"))
     d = ev["dsound"]
     t0 = d["start_qpc_s"] - ev["t_base_qpc_s"]
