@@ -2,9 +2,11 @@
 """社区版内录（只录了起动 + 怠速，make_capture_job.py --idle）→ start.flac + idle.flac + start_idle_full.flac
 
 用法：python cut_idle.py 内录目录 presets/<id> 输出目录
-剪法和 record_preset.py 完全一样（make_loops --gui：不改增益、16 位 FLAC）：
-  起动声 = 按下 S … 松开 S + 1.5 秒（结尾 80 ms 淡出）
-  怠速循环 = 起动声结束后 1 秒起（不早于 record.json 的 loop_from），loop_cycles 个工作循环，首尾交叉淡化 50 ms
+剪法（make_loops --gui：不改增益、16 位 FLAC）：
+  起动声 = 按下 S … 转速稳到怠速为止（结尾 80 ms 淡出）。社区版着车后先冲一下（F136E 冲到约 1570 转）再落回怠速，
+           要整段放完（所有者：点火声要放全；和图形版一样听到整个冲高回落），所以不用开源版的「松开 S + 1.5 秒」。
+  「稳了」= 从这里往后每个 2 秒窗的转速都在最后 10 秒怠速转速的 ±2% 以内。
+  怠速循环 = 稳了以后 1 秒起，loop_cycles 个工作循环，首尾交叉淡化 50 ms
   怠速转速 = 那一段的发火频率
 start_idle_full.flac = 从按 S 到「idle end」整段原样（试听对照用）
 """
@@ -37,9 +39,21 @@ def main():
     t_end = next(t for t, e in marks if e == "idle end")
     y = x[int(t_s * sr):int(t_end * sr)]
     crank = t_r - t_s
-    start_secs = crank + 1.5
-    loop_from = max(cfg["idle"]["loop_from"], start_secs + 1.0)
     cyl = cfg.get("cylinders", 8)
+    final = firing_rpm(y[-int(10 * sr):].astype(np.float64), sr, cyl, 400, 1600)
+    steady = None
+    tt = crank + 0.5
+    while tt + 2 <= len(y) / sr - 1:
+        ok = all(abs(firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, 400, 1600) - final) <= 0.02 * final
+                 for u in np.arange(tt, len(y) / sr - 2, 0.5))
+        if ok:
+            steady = tt
+            break
+        tt += 0.5
+    if steady is None or steady > len(y) / sr - 6:
+        raise SystemExit("怠速一直没稳住（最后 10 秒 %.0f 转）：录长一点再剪" % final)
+    start_secs = steady
+    loop_from = steady + 1.0
     # 怠速只在 400–1600 转里找（范围放大会抓到 3 倍谐波）
     rpm = firing_rpm(y[int(loop_from * sr):int((loop_from + 3) * sr)].astype(np.float64), sr, cyl, 400, 1600)
     rpm_end = firing_rpm(y[-int(4 * sr):].astype(np.float64), sr, cyl, 400, 1600)
@@ -59,7 +73,7 @@ def main():
     med = float(np.median(P))
     pops = [round((a + k * T * sr) / sr, 3) for k in range(n) if P[k] > 1.4 * med]
     res_pops = {"pulses": n, "pulse_max_over_median": round(float(P.max()) / med, 2), "pops_over_1_4x": len(pops), "pop_times_s": pops[:50]}
-    res = {"sr": sr, "underruns": info.get("underrun_events"), "crank_secs": round(crank, 2),
+    res = {"sr": sr, "underruns": info.get("underrun_events"), "crank_secs": round(crank, 2), "steady_from_s": round(steady, 2),
            "start_secs": round(start_secs, 2), "loop_from": round(loop_from, 2), "loop_secs": round(L, 4),
            "idle_rpm": round(rpm), "idle_rpm_last4s": round(rpm_end), **res_pops}
     json.dump(res, open(os.path.join(out, "idle_info.json"), "w"), indent=1)
