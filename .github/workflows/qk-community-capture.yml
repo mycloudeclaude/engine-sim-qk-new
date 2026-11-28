@@ -65,6 +65,8 @@ jobs:
 
       - name: 录（社区版）
         shell: pwsh
+        # 比整个任务的超时短：卡住时这一步先停，下面「发到 Releases」还来得及把录到一半的东西传上去
+        timeout-minutes: ${{ (inputs.mode || 'idle') == 'idle' && 20 || 185 }}
         run: |
           $root = (Get-ChildItem es14 -Recurse -Filter engine-sim-app.exe | Select-Object -First 1).Directory.Parent.FullName
           Copy-Item d3b\Release\d3d11.dll "$root\bin\"
