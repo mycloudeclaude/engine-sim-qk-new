@@ -113,7 +113,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          New-Item -ItemType Directory -Force capture_out | Out-Null
+          "run ${{ github.run_number }} sha ${{ github.sha }}" | Out-File capture_out\run_info.txt   # 保证不是空目录（空目录 Compress-Archive 会失败）
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
             gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
           }
+
+  # 不管上面成功还是失败：把录音那个任务的完整日志取出来，放进同一个 Release（qk-capture-<编号>）的 capture_log.txt。
+  # 这样哪一步出错（编译、下载、计划、启动），在仓库外面也能从 Releases 直接读到原因，不用去网页上截图（所有者 2026-11-28）。
+  report:
+    needs: capture
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+      TAG: qk-capture-${{ github.run_number }}
+    steps:
+      - name: 取日志、放进 Release
+        run: |
+          JOB=$(gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .id')
+          gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .steps[] | "\(.number) \(.name): \(.conclusion)"' > capture_log.txt || true
+          echo "---- 结果：${{ needs.capture.result }}" >> capture_log.txt
+          gh api "repos/$R/actions/jobs/$JOB/logs" >> capture_log.txt || echo "（取日志失败）" >> capture_log.txt
+          if gh release view "$TAG" -R "$R" >/dev/null 2>&1; then
+            gh release upload "$TAG" capture_log.txt -R "$R" --clobber
+          else
+            gh release create "$TAG" capture_log.txt -R "$R" --prerelease --target "${{ github.sha }}" --title "社区版自动内录 #${{ github.run_number }}（只有日志）" --notes "录音没有产物，只有日志"
+          fi
