@@ -67,6 +67,8 @@ def main():
     ap.add_argument("--es-record", default=os.path.join(ROOT, "build", "tools", "es-record", "es-record"))
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--capture", default=None, help="社区版内录的目录（tools/capture）：不用 es-record 录，用它剪")
+    ap.add_argument("--oss-layers", default=None, help="开源版同一台的 layers.csv（只取扭矩表）")
     a = ap.parse_args()
 
     cfg = json.load(open(os.path.join(a.preset, "record.json"), encoding="utf-8"))
@@ -110,10 +112,26 @@ def main():
         traces["idle"] = run("free", os.path.join(work, "start_idle.wav"), str(idle["throttle"]), str(idle["crank"]), str(idle["run"]), "0", "--cold", trace=2)
         traces["lim"] = run("free", os.path.join(work, "limiter.wav"), "1.0", "1.0", str(lim["run"]), "0", trace=2)
 
-    with ThreadPoolExecutor(a.jobs + 1) as ex:
-        futs = [ex.submit(layer_job, i) for i in range(a.jobs)] + [ex.submit(extras_job)]
-        dirs = [f.result() for f in futs[:-1]]
-        futs[-1].result()
+    if a.capture:
+        sys.path.insert(0, os.path.join(ROOT, "tools", "capture"))
+        import from_capture
+        d, tr = from_capture.prepare(a.capture, work, cfg, a.oss_layers or os.path.join(out, "layers.csv"))
+        dirs = [d]
+        traces.update(tr)
+        cfg["source_engine"] = "community 0.1.14a（CI 内录）"
+        idle["throttle"] = 0.0          # 社区版油门 0 自己就能稳住怠速
+        if cfg.get("inertia") is None:
+            import re as _re
+            ol = os.path.join(os.path.dirname(a.oss_layers or os.path.join(out, "layers.csv")), "engine.lua")
+            if os.path.exists(ol):
+                m = _re.search(r"inertia = ([0-9.]+)", open(ol).read())
+                if m:
+                    cfg["inertia"] = float(m.group(1))
+    else:
+        with ThreadPoolExecutor(a.jobs + 1) as ex:
+            futs = [ex.submit(layer_job, i) for i in range(a.jobs)] + [ex.submit(extras_job)]
+            dirs = [f.result() for f in futs[:-1]]
+            futs[-1].result()
 
     # 合并录音，剪循环（make_loops.py --gui：不改采样率、不改增益、16 位 FLAC）
     allraw = os.path.join(work, "all")
@@ -152,7 +170,9 @@ def main():
     tq1 = np.array(tq1)
     tl = trace_rows(traces["lim"], "thr")
     top = cfg["rpm"]["to"]
-    first_cut = np.argmax(tl[:, 1] >= top * 0.98) if (tl[:, 1] >= top * 0.98).any() else len(tl)
+    if len(tl) == 0:
+        tl = np.zeros((0, 2))          # 社区版内录：没有转速记录，转动惯量用 record.json 里的
+    first_cut = np.argmax(tl[:, 1] >= top * 0.98) if len(tl) and (tl[:, 1] >= top * 0.98).any() else len(tl)
     rise = tl[:first_cut]
     rise = rise[(rise[:, 1] > max(idle_rpm * 1.3, top * 0.25)) & (rise[:, 1] < top * 0.85)]
     inertia = cfg.get("inertia")
