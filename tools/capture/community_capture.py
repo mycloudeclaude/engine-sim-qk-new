@@ -199,7 +199,22 @@ def compile_plan(plan):
     return out, f
 
 
+class _Tee:
+    def __init__(self, *fs):
+        self.fs = fs
+
+    def write(self, x):
+        for f in self.fs:
+            f.write(x)
+            f.flush()
+
+    def flush(self):
+        for f in self.fs:
+            f.flush()
+
+
 def run_lockstep(root, env, out, plan):
+    sys.stdout = _Tee(sys.__stdout__, open(os.path.join(out, "run_log.txt"), "w", encoding="utf-8"))
     frames, last = compile_plan(plan)
     plan_path = os.path.abspath(os.path.join(out, "plan_frames.txt"))
     with open(plan_path, "w", encoding="utf-8") as fh:
@@ -247,9 +262,15 @@ def run_lockstep(root, env, out, plan):
         proc.wait(timeout=30)
     except subprocess.TimeoutExpired:
         proc.kill()
-    for extra in (".lockstep.log",):
-        if os.path.exists(raw + extra):
-            print(open(raw + extra, encoding="utf-8", errors="replace").read(), flush=True)
+    # 诊断都放进输出目录（会随结果一起传到 Releases）
+    if os.path.exists(raw + ".lockstep.log"):
+        shutil.copy(raw + ".lockstep.log", os.path.join(out, "lockstep.log"))
+        print(open(raw + ".lockstep.log", encoding="utf-8", errors="replace").read(), flush=True)
+    for f in ("qk_d3d11_proxy.log", "error_log.log", "log.txt"):
+        pth = os.path.join(root, "bin", f)
+        if os.path.exists(pth):
+            shutil.copy(pth, os.path.join(out, "bin_" + f))
+    open(os.path.join(out, "exit.txt"), "w").write("exit code %s\nfail %s\n" % (proc.returncode, fail))
     info = raw_to_wav(raw, raw + ".json", os.path.join(out, "capture.wav")) if os.path.exists(raw + ".json") else {}
     events = []
     if os.path.exists(raw + ".marks"):

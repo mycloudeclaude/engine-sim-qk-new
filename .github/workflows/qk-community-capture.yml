@@ -40,9 +40,11 @@ jobs:
         run: |
           cmake -S tools\capture\dsound_proxy -B dsb -G "Visual Studio 17 2022" -A x64
           cmake --build dsb --config Release
+          if (-not (Test-Path dsb\Release\dsound.dll)) { Write-Error "dsound.dll 没编出来"; exit 1 }
           Get-ChildItem dsb\Release
           cmake -S tools\capture\d3d11_proxy -B d3b -G "Visual Studio 17 2022" -A x64
           cmake --build d3b --config Release
+          if (-not (Test-Path d3b\Release\d3d11.dll)) { Write-Error "d3d11.dll 没编出来"; exit 1 }
 
       - name: Python
         uses: actions/setup-python@v5
@@ -87,8 +89,11 @@ jobs:
           Write-Host "speed $env:QK_DS_SPEED idle_secs $isecs"
           $preset = "${{ inputs.preset || 'f136e' }}"
           $mode = "${{ inputs.mode || 'idle' }}"
-          $opt = if ($mode -eq "idle") { "--idle --idle-secs=$isecs" } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
-          python tools\capture\make_capture_job.py presets\$preset job.json $opt
+          # 参数要是数组：一整个字符串 "--idle --idle-secs=30" 会被当成一个参数（2026-11-28 因此误跑了整套）
+          $opt = if ($mode -eq "idle") { @("--idle", "--idle-secs=$isecs") } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { @("--study") } else { @() }
+          python tools\capture\make_capture_job.py presets\$preset job.json @opt
+          if ($mode -eq "idle" -and -not (Select-String -Path job.json -Pattern '"idle end"' -Quiet)) { Write-Error "计划不是 idle"; exit 1 }
+          if ($mode -eq "idle" -and (Select-String -Path job.json -Pattern 'dyno_set' -Quiet)) { Write-Error "idle 模式却生成了整套计划"; exit 1 }
           python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out job.json
           Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue
           Get-ChildItem capture_out

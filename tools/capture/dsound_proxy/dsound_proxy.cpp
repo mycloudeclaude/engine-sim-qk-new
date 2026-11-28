@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <dsound.h>
+#include <psapi.h>
 
 #include <atomic>
 #include <cstdio>
@@ -372,6 +373,36 @@ BOOLEAN NTAPI fakeRtlQpc(PLARGE_INTEGER c) {
     return TRUE;
 }
 
+BOOL WINAPI fakeQpc(LARGE_INTEGER *c) { fakeRtlQpc(c); return TRUE; }
+
+// 改一个模块导入表里的 QueryPerformanceCounter（不改代码，最稳）；返回改了几处，exeSlot 记下 exe 自己那一格
+int patchIat(HMODULE mod, void **exeSlot) {
+    BYTE *base = (BYTE *)mod;
+    auto dos = (IMAGE_DOS_HEADER *)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
+    auto nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew);
+    const auto &dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress) return 0;
+    int n = 0;
+    for (auto imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); imp->Name; ++imp) {
+        if (!imp->OriginalFirstThunk || !imp->FirstThunk) continue;
+        auto oft = (IMAGE_THUNK_DATA *)(base + imp->OriginalFirstThunk);
+        auto ft = (IMAGE_THUNK_DATA *)(base + imp->FirstThunk);
+        for (; oft->u1.AddressOfData; ++oft, ++ft) {
+            if (IMAGE_SNAP_BY_ORDINAL(oft->u1.Ordinal)) continue;
+            auto ibn = (IMAGE_IMPORT_BY_NAME *)(base + oft->u1.AddressOfData);
+            if (std::strcmp((const char *)ibn->Name, "QueryPerformanceCounter") != 0) continue;
+            DWORD old;
+            if (!VirtualProtect(&ft->u1.Function, sizeof(ft->u1.Function), PAGE_READWRITE, &old)) continue;
+            ft->u1.Function = (ULONG_PTR)&fakeQpc;
+            VirtualProtect(&ft->u1.Function, sizeof(ft->u1.Function), old, &old);
+            if (exeSlot && !*exeSlot) *exeSlot = (void *)&ft->u1.Function;
+            ++n;
+        }
+    }
+    return n;
+}
+
 bool installQpcHook() {
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     g_ntQpc = (PFN_NtQPC)GetProcAddress(nt, "NtQueryPerformanceCounter");
@@ -385,12 +416,32 @@ bool installQpcHook() {
     std::memcpy(target, patch, sizeof(patch));
     VirtualProtect(target, sizeof(patch), old, &old);
     FlushInstructionCache(GetCurrentProcess(), target, sizeof(patch));
-    // 自检：主线程现在调 QueryPerformanceCounter 应该拿到虚拟时间
-    LARGE_INTEGER t;
-    QueryPerformanceCounter(&t);
-    const bool ok = t.QuadPart == g_vqpc;
-    lsLog("QPC 钩子：%s（QueryPerformanceCounter = %lld，虚拟 = %lld，频率 %lld）", ok ? "好" : "没生效", t.QuadPart, (LONGLONG)g_vqpc, g_qpcFreq);
-    return ok;
+    // 再改所有已载入模块（exe、msvcp140 等，除了我们自己）的导入表
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&fakeQpc, &self);
+    HMODULE exe = GetModuleHandleW(nullptr);
+    HMODULE mods[1024];
+    DWORD need = 0;
+    K32EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need);
+    int total = 0, inExe = 0;
+    void *exeSlot = nullptr;
+    for (DWORD i = 0; i < need / sizeof(HMODULE) && i < 1024; ++i) {
+        if (mods[i] == self || mods[i] == nt) continue;
+        const int k = patchIat(mods[i], mods[i] == exe ? &exeSlot : nullptr);
+        total += k;
+        if (mods[i] == exe) inExe = k;
+    }
+    // 自检：经过 exe 自己的导入表调一次、经过 kernel32 调一次，都应该拿到虚拟时间
+    LARGE_INTEGER t1 = {}, t2 = {};
+    if (exeSlot) (*(BOOL(WINAPI **)(LARGE_INTEGER *))exeSlot)(&t1);
+    auto k32 = (BOOL(WINAPI *)(LARGE_INTEGER *))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "QueryPerformanceCounter");
+    if (k32) k32(&t2);
+    const bool okExe = exeSlot && t1.QuadPart == g_vqpc;
+    const bool okK32 = t2.QuadPart == g_vqpc;
+    lsLog("QPC 钩子：导入表改了 %d 处（exe %d 处）；经 exe 导入表 %s，经 kernel32 %s（虚拟 = %lld，频率 %lld）",
+        total, inExe, okExe ? "好" : (exeSlot ? "没生效" : "exe 没导入"), okK32 ? "好" : "没生效", (LONGLONG)g_vqpc, g_qpcFreq);
+    // delta 的计时（ysTimingSystem）编在 exe 里：exe 那条路必须是虚拟时间；exe 不直接导入时退而看 kernel32
+    return exeSlot ? okExe : okK32;
 }
 
 void loadPlan() {
