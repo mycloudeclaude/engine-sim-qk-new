@@ -35,16 +35,21 @@ def main():
         thr = [thr[0], thr[len(thr) // 2], thr[-1]]
         study = False
     settle, secs = cfg.get("settle", 1.5), cfg.get("secs", 2.5)
-    head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5],
+    # 怠速要一点油门的车（record.json idle.throttle > 0，例如 Emira、AE86）：像图形版那样先按住空格、把细调油门放到怠速油门，再按起动机；
+    # 怠速录完松开空格（油门回 0）再做后面的
+    ith = float(cfg.get("idle", {}).get("throttle", 0) or 0)
+    pre = [["fine_on"], ["fine_set", ith]] if ith > 0 else []
+    head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5]] + pre + [
             ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"]]
+    post = [["fine_set", 0.0], ["fine_off"]] if ith > 0 else []
     if idle_only:
         isecs = float(next((a.split("=")[1] for a in sys.argv if a.startswith("--idle-secs=")), 12))
-        plan = head + [["wait", isecs], ["mark", "idle end"], ["wait", 1]]
+        plan = head + [["wait", isecs], ["mark", "idle end"]] + post + [["wait", 1]]
         json.dump(plan, open(out, "w"), indent=0)
         print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + isecs + 1))
         return
     # 怠速录 14 秒：社区版着车后先冲高（F136E 约 1570 转）再回落，约 6.5 秒才稳，怠速循环要从稳了以后取
-    plan = head + [["wait", 14.0], ["mark", "idle end"],
+    plan = head + [["wait", 14.0], ["mark", "idle end"]] + post + [
             ["mark", "limiter"], ["hold", "R", 4.0], ["mark", "limiter end"], ["wait", 4.0],
             ["tap", "H"], ["tap", "D"], ["fine_on"]]
     for rpm in grid:

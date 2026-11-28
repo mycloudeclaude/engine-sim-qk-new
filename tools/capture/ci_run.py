@@ -33,6 +33,8 @@ def main():
         preset = o.get("preset", preset)
         idle_secs = str(o.get("idle_secs", idle_secs))
         study = o.get("study", study)
+    if os.environ.get("QK_MATRIX_PRESET"):          # 一次录几台：每台一个任务，车型由 workflow 的 matrix 给
+        preset = os.environ["QK_MATRIX_PRESET"]
     print(f"模式 {mode}，车型 {preset}，怠速 {idle_secs} 秒，油门研究 {study}", flush=True)
     if mode not in ("idle", "mini", "full"):
         sys.exit(f"mode 只能是 idle / mini / full：{mode}")

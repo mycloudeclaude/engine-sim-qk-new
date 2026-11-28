@@ -241,6 +241,12 @@ def run_lockstep(root, env, out, plan):
             break
     if hwnd:
         focus(hwnd)          # 输入是程序里直接发给窗口的，不靠焦点；这里只是让截图好看
+        # 窗口缩小：CI 机器没有显卡，时间几乎都花在软件画界面上，窗口小画得快；锁步下声音和窗口大小、机器快慢无关
+        win = os.environ.get("QK_WIN", "")
+        if win:
+            w, h = (int(v) for v in win.lower().split("x"))
+            ok = user32.SetWindowPos(hwnd, None, 0, 0, w, h, 0x0004 | 0x0010)   # SWP_NOZORDER | SWP_NOACTIVATE
+            print(f"窗口改成 {w}x{h}：{bool(ok)}", flush=True)
     last_txt, last_change, shot_t, n_shot, fail = None, time.perf_counter(), 0, 0, None
     while proc.poll() is None:
         time.sleep(2)

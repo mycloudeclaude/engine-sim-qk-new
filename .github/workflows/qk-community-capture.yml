@@ -28,9 +28,35 @@ permissions:
   contents: write
 
 jobs:
+  # 先定这次录哪几台：手动触发看输入；推分支读 tools/capture/push_opts.json（{"mode": .., "presets": [..]}）
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      presets: ${{ steps.p.outputs.presets }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ -f tools/capture/push_opts.json ]; then
+            P=$(python3 -c 'import json;o=json.load(open("tools/capture/push_opts.json"));print(json.dumps(o.get("presets") or [o.get("preset","f136e")]))')
+          else
+            P='["${{ inputs.preset || 'f136e' }}"]'
+          fi
+          echo "presets=$P" >> "$GITHUB_OUTPUT"
+          echo "这次录：$P"
+
   capture:
+    needs: setup
     runs-on: windows-2022
+    strategy:
+      fail-fast: false            # 一台失败不影响别的
+      max-parallel: 3
+      matrix:
+        preset: ${{ fromJSON(needs.setup.outputs.presets) }}
     env:
+      QK_MATRIX_PRESET: ${{ matrix.preset }}
+      QK_WIN: "640x360"           # 窗口缩小：没显卡的机器画界面最费时间；锁步下声音和窗口大小无关
       PYTHONUTF8: "1"            # Windows 控制台默认 cp1252，打印中文会崩（2026-11-28 两次因此失败）
       PYTHONIOENCODING: "utf-8"
     timeout-minutes: 200          # 卡住由 community_capture.py 自己停（3 分钟没进度）；这里只是兜底
@@ -101,7 +127,7 @@ jobs:
           "run ${{ github.run_number }} sha ${{ github.sha }}" | Out-File capture_out\run_info.txt   # 保证不是空目录（空目录 Compress-Archive 会失败）
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
-            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
+            gh release create "qk-capture-${{ github.run_number }}-${{ matrix.preset }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }} ${{ matrix.preset }}" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
           }
 
   # 不管上面成功还是失败：把录音那个任务的完整日志取出来，放进同一个 Release（qk-capture-<编号>）的 capture_log.txt。
@@ -117,24 +143,29 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       R: ${{ github.repository }}
-      TAG: qk-capture-${{ github.run_number }}
+      RUN: ${{ github.run_number }}
     steps:
       - name: 取日志、放进 Release
         run: |
-          JOB=$(gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .id')
-          gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .steps[] | "\(.number) \(.name): \(.conclusion)"' > capture_log.txt || true
-          echo "---- 结果：${{ needs.capture.result }}" >> capture_log.txt
-          # 任务刚结束时日志还没准备好：等一下再取，最多试 12 次（2 分钟）
-          ok=0
-          for i in $(seq 1 12); do
-            # 用 curl 直接下（gh api 碰到日志里的颜色控制字符会拒绝输出）
-            if curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-                 "https://api.github.com/repos/$R/actions/jobs/$JOB/logs" -o log_part.txt 2> log_err.txt && [ -s log_part.txt ]; then ok=1; break; fi
-            sleep 10
-          done
-          if [ $ok = 1 ]; then cat log_part.txt >> capture_log.txt; else echo "（取日志失败）"; cat log_err.txt >> capture_log.txt; fi
-          if gh release view "$TAG" -R "$R" >/dev/null 2>&1; then
-            gh release upload "$TAG" capture_log.txt -R "$R" --clobber
-          else
-            gh release create "$TAG" capture_log.txt -R "$R" --prerelease --target "${{ github.sha }}" --title "社区版自动内录 #${{ github.run_number }}（只有日志）" --notes "录音没有产物，只有日志"
-          fi
+          # 每台车一个录音任务（名字「capture (<车型>)」）：日志放进各自的 Release qk-capture-<编号>-<车型>
+          gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith("capture")) | "\(.id) \(.name)"' > jobs.txt
+          cat jobs.txt
+          while read -r JOB NAME; do
+            P=$(echo "$NAME" | sed -E 's/^capture \((.*)\)$/\1/; s/^capture$/single/')
+            TAG="qk-capture-$RUN-$P"
+            gh api "repos/$R/actions/jobs/$JOB" --jq '.steps[] | "\(.number) \(.name): \(.conclusion)"' > capture_log.txt || true
+            echo "---- $NAME" >> capture_log.txt
+            ok=0
+            for i in $(seq 1 12); do
+              # 用 curl 直接下（gh api 碰到日志里的颜色控制字符会拒绝输出）；任务刚结束时日志还没准备好，等一下再取
+              if curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$R/actions/jobs/$JOB/logs" -o log_part.txt 2> log_err.txt && [ -s log_part.txt ]; then ok=1; break; fi
+              sleep 10
+            done
+            if [ $ok = 1 ]; then cat log_part.txt >> capture_log.txt; else echo "（取日志失败）" >> capture_log.txt; cat log_err.txt >> capture_log.txt; fi
+            if gh release view "$TAG" -R "$R" >/dev/null 2>&1; then
+              gh release upload "$TAG" capture_log.txt -R "$R" --clobber
+            else
+              gh release create "$TAG" capture_log.txt -R "$R" --prerelease --target "${{ github.sha }}" --title "社区版自动内录 #$RUN $P（只有日志）" --notes "录音没有产物，只有日志"
+            fi
+          done < jobs.txt

@@ -119,7 +119,7 @@ def main():
         dirs = [d]
         traces.update(tr)
         cfg["source_engine"] = "community 0.1.14a（CI 内录）"
-        idle["throttle"] = 0.0          # 社区版油门 0 自己就能稳住怠速
+        idle["throttle"] = float(cfg["idle"].get("throttle", 0) or 0)   # 内录时起动前放的怠速油门（make_capture_job：> 0 才放；F430 社区版是 0）
         if cfg.get("inertia") is None:
             import re as _re
             ol = os.path.join(os.path.dirname(a.oss_layers or os.path.join(out, "layers.csv")), "engine.lua")
