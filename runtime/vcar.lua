@@ -86,28 +86,50 @@ function V:pickGear(v)
     return #self.car.gears
 end
 
+-- 换挡要「稳」（所有者 2026-11-28：20、30 码来回时一直换来换去不合理）：
+--   1. 升挡点比原来高 12%；轻油门时转速掉到 0.70 F 才降挡（真自动挡也是升得晚、降得更晚：滑行时转速可以低于 F）
+--   2. 升挡点用 2 秒平均的油门（加速度换算的油门会跟着路面抖），「踩深了降一挡」用 0.5 秒平均
+--   3. 换完 2 秒内不换回去；例外：深踩 kickdown、快到断油转速、转速低于怠速 × 1.35（快停车时一挡一挡降）
+--   模拟：20–30 码来回 1 分钟，舒适 10 次 → 0 次，运动 20 次 → 0 次；刹停照样 3→2→1，行车最低转速和原来一样（约 1000）
+V.UPX, V.DOWNX, V.DWELL = 1.12, 0.70, 2.0
 function V:autoShift(dt)
     local c, d = self.car, self.def
     self.hold = self.hold - dt
+    self.pSlow = (self.pSlow or 0) + (self.pedalIn - (self.pSlow or 0)) * math.min(1, dt / 2.0)   -- 定升挡点用（稳）
+    self.pMid = (self.pMid or 0) + (self.pedalIn - (self.pMid or 0)) * math.min(1, dt / 0.5)      -- 「踩深了要降挡」用（跟得上）
     if self.gear < 1 or self.shiftT > 0 then return end
     if self.gear < #c.gears and self:wheelRpm(self.v, self.gear) > d.limiter * 0.99 then
         self:shift(self.gear + 1)          -- 车轮已经要把发动机拖过断油转速了：马上升挡，不等 hold
         return
     end
-    if self.hold > 0 then return end
-    local p = self.pedalIn
+    local p = self.pSlow
+    if self.pedalIn > 0.9 then self.deepT = (self.deepT or 0) + dt else self.deepT = 0 end
     local F, U = self:band()
+    U = U * V.UPX
     local upAt = U + (d.limiter * 0.96 - U) * clamp((p - 0.15) / 0.5, 0, 1) ^ 1.2
     local r = self:wheelRpm(self.v, self.gear)
-    if p > 0.9 then self.deepT = (self.deepT or 0) + dt else self.deepT = 0 end
+    local kick = self.deepT > 0.3 and r < d.limiter * 0.6 and self.gear > 1 and self:wheelRpm(self.v, self.gear - 1) < d.limiter * 0.8
+    if kick then
+        self:shift(self.gear - 1)
+        self.deepT = 0
+        return
+    end
+    -- 快停车 / 拖得太低（转速 < 怠速 × 1.35）：一挡一挡降，换完 0.4 秒就能再降（不等 2 秒）
+    if self.gear > 1 and r < d.idle * 1.35 and self.hold < V.DWELL - 0.4 then
+        self:shift(self.gear - 1)
+        return
+    end
+    if self.hold > 0 then return end
     if self.gear < #c.gears and r > upAt then
         self:shift(self.gear + 1)
     elseif self.gear > 1 then
         local lower = self:wheelRpm(self.v, self.gear - 1)
-        local want = p > 0.35 and r < F + (d.limiter * 0.6 - F) * (p - 0.35) / 0.65 and lower < upAt * 0.85
-        if (r < F * 0.9 and lower < upAt * 0.95) or want or (self.deepT > 0.3 and r < d.limiter * 0.6 and lower < d.limiter * 0.8) then
+        local pm = self.pMid
+        local want = pm > 0.28 and r < F + (d.limiter * 0.6 - F) * (pm - 0.28) / 0.72 and lower < upAt * 0.85
+        -- 慢下来：转速掉到 0.70 F 以下才降；但不管怎样不低于怠速 × 1.35（快停车时一挡一挡降下来，不在高挡拖着走）
+        local floor = math.max(F * V.DOWNX, d.idle * 1.35)
+        if (r < floor and lower < upAt * 0.95) or want then
             self:shift(self.gear - 1)
-            self.deepT = 0
         end
     end
 end
@@ -116,7 +138,7 @@ function V:shift(g)
     self.gearFrom = self.gear
     self.gear = g
     self.shiftT = self.car.shift
-    self.hold = g > (self.gearFrom or 0) and 1.0 or 0.6
+    self.hold = V.DWELL
 end
 
 -- 起步：1 挡车轮转速低于「起步转速」时离合器半联动，发动机转速不跟车轮

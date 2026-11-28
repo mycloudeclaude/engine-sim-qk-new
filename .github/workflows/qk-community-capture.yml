@@ -81,30 +81,14 @@ jobs:
           $env:QK_DSOUND_DLL = (Resolve-Path dsb\Release\dsound.dll).Path
           New-Item -ItemType Directory -Force capture_out | Out-Null
           $env:QK_LOCKSTEP = "1"        # 锁步（2026-11-28）：程序看到的是正好 60 帧/秒的理想机器，机器快慢不影响声音；QK_DS_SPEED 不再用
-          $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
-          $isecs = "${{ inputs.idle_secs || '12' }}"
-          # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"speed": .., "idle_secs": ..}）
-          $preset = "${{ inputs.preset || 'f136e' }}"
-          $mode = "${{ inputs.mode || 'idle' }}"
-          # 推 capture/idle 分支没法带参数：读 tools/capture/push_opts.json（{"mode": "idle" | "mini" | "full", "idle_secs": .., "preset": ..}）
-          if ("${{ github.event_name }}" -eq "push" -and (Test-Path tools\capture\push_opts.json)) {
-            $o = Get-Content tools\capture\push_opts.json | ConvertFrom-Json
-            if ($o.idle_secs) { $isecs = "$($o.idle_secs)" }
-            if ($o.mode) { $mode = "$($o.mode)" }
-            if ($o.preset) { $preset = "$($o.preset)" }
-          }
-          if (@("idle", "mini", "full") -notcontains $mode) { Write-Error "mode 只能是 idle / mini / full：$mode"; exit 1 }
-          Write-Host "mode $mode preset $preset idle_secs $isecs"
-          # 参数要是数组：一整个字符串 "--idle --idle-secs=30" 会被当成一个参数（2026-11-28 因此误跑了整套）
-          $opt = if ($mode -eq "idle") { @("--idle", "--idle-secs=$isecs") } elseif ($mode -eq "mini") { @("--mini") } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { @("--study") } else { @() }
-          python tools\capture\make_capture_job.py presets\$preset job.json @opt
-          if ($mode -eq "idle" -and -not (Select-String -Path job.json -Pattern '"idle end"' -Quiet)) { Write-Error "计划不是 idle"; exit 1 }
-          if ($mode -eq "idle" -and (Select-String -Path job.json -Pattern 'dyno_set' -Quiet)) { Write-Error "idle 模式却生成了整套计划"; exit 1 }
-          $nseg = (Select-String -Path job.json -Pattern '"seg"' -AllMatches).Matches.Count
-          Write-Host "计划里 $nseg 段"
-          if ($mode -eq "mini" -and $nseg -gt 10) { Write-Error "mini 模式却有 $nseg 段"; exit 1 }
-          python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out job.json
-          Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue
+          # 选模式、生成计划、检查、启动内录：全部在 ci_run.py 里（本机能用同一个 Python 测；以前写在这里的 PowerShell 出过错查不到）
+          $env:QK_EVENT = "${{ github.event_name }}"
+          $env:QK_IN_MODE = "${{ inputs.mode }}"
+          $env:QK_IN_PRESET = "${{ inputs.preset }}"
+          $env:QK_IN_STUDY = "${{ inputs.study }}"
+          $env:QK_IN_IDLE_SECS = "${{ inputs.idle_secs }}"
+          python tools\capture\ci_run.py $root
+          if ($LASTEXITCODE -ne 0) { Write-Host "ci_run.py 失败：$LASTEXITCODE"; exit $LASTEXITCODE }
           Get-ChildItem capture_out
 
       - name: 发到 Releases
@@ -126,7 +110,7 @@ jobs:
     needs: capture
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: write
@@ -140,7 +124,13 @@ jobs:
           JOB=$(gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .id')
           gh api "repos/$R/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.name=="capture") | .steps[] | "\(.number) \(.name): \(.conclusion)"' > capture_log.txt || true
           echo "---- 结果：${{ needs.capture.result }}" >> capture_log.txt
-          gh api "repos/$R/actions/jobs/$JOB/logs" >> capture_log.txt || echo "（取日志失败）" >> capture_log.txt
+          # 任务刚结束时日志还没准备好：等一下再取，最多试 12 次（2 分钟）
+          ok=0
+          for i in $(seq 1 12); do
+            if gh api "repos/$R/actions/jobs/$JOB/logs" > log_part.txt 2> log_err.txt && [ -s log_part.txt ]; then ok=1; break; fi
+            sleep 10
+          done
+          if [ $ok = 1 ]; then cat log_part.txt >> capture_log.txt; else echo "（取日志失败）"; cat log_err.txt >> capture_log.txt; fi
           if gh release view "$TAG" -R "$R" >/dev/null 2>&1; then
             gh release upload "$TAG" capture_log.txt -R "$R" --clobber
           else
