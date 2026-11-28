@@ -37,7 +37,8 @@ def main():
     settle, secs = cfg.get("settle", 1.5), cfg.get("secs", 2.5)
     # 怠速要一点油门的车（record.json idle.throttle > 0，例如 Emira、AE86）：像图形版那样先按住空格、把细调油门放到怠速油门，再按起动机；
     # 怠速录完松开空格（油门回 0）再做后面的
-    ith = float(cfg.get("idle", {}).get("throttle", 0) or 0)
+    # capture_idle_throttle：只给社区版内录用（社区版有缸壁传热，有的车油门 0 会熄火，例如水平对置 4 缸）
+    ith = float(cfg.get("capture_idle_throttle", cfg.get("idle", {}).get("throttle", 0)) or 0)
     pre = [["fine_on"], ["fine_set", ith]] if ith > 0 else []
     head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5]] + pre + [
             ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"]]

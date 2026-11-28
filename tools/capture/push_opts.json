@@ -1,1 +1,1 @@
-{"mode": "full", "study": false, "presets": ["ae86", "boxer4", "g63v12", "emira", "m177", "v6imp", "cc850", "lfa", "f1v12"]}
+{"mode": "full", "study": false, "idle_secs": 14, "presets": ["m177", "cc850", "boxer4"], "modes": {"boxer4": "idle"}}

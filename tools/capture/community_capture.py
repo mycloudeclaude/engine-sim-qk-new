@@ -322,13 +322,47 @@ DEFAULT_PLAN = [
 ]
 
 
+def patch_ir(script, root):
+    """社区预设常引用社区版库里没有的冲击响应（M177 的 smooth_21 / 22、CC850 的 smooth_34：作者自己改了 impulse_responses.mr）。
+    社区版遇到就「SCRIPT FAILED TO COMPILE … UNDEFINED MEMBER」、整段静音（2026-11-28 两台因此白录）。
+    这里只改拷进社区版的那份：缺的 ir_lib.名字 换成和开源版录音时一模一样的定义（本仓库 es/sound-library/impulse_responses.mr），原脚本不动。"""
+    import re
+    src = open(script, encoding="utf-8", errors="replace").read().replace("\r\n", "\n")
+    lib14 = open(os.path.join(root, "es", "sound-library", "impulse_responses.mr"), encoding="utf-8", errors="replace").read()
+    have = set(re.findall(r"output\s+([A-Za-z_0-9]+)\s*:", lib14))
+    ours = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "es", "sound-library", "impulse_responses.mr"),
+                encoding="utf-8").read()
+    defs = dict(re.findall(r"output\s+([A-Za-z_0-9]+)\s*:\s*(impulse_response\([^)]*\))", ours))
+    for name in sorted(set(re.findall(r"ir_lib\.([A-Za-z_0-9]+)", src))):
+        if name in have:
+            continue
+        if name not in defs:
+            print(f"冲击响应 {name}：社区版和本仓库都没有定义，脚本会编译失败", flush=True)
+            continue
+        # 路径是从「写这个定义的文件」所在目录算的：写进脚本里就得用绝对路径（社区版的 wav 在 assets/sound-library/ 或 es/sound-library/）
+        fn = re.search(r'filename:\s*"([^"]+)"', defs[name]).group(1)
+        full = None
+        for base in (("assets", "sound-library"), ("es", "sound-library")):
+            c = os.path.join(root, *base, *fn.split("/"))
+            if os.path.exists(c):
+                full = os.path.abspath(c).replace("\\", "/")
+                break
+        if not full:
+            print(f"冲击响应 {name}：社区版里找不到 {fn}，脚本会编译失败", flush=True)
+            continue
+        d = defs[name].replace('"' + fn + '"', '"' + full + '"')
+        src = re.sub(r"ir_lib\." + name + r"\b", d, src)
+        print(f"冲击响应 {name}：社区版库里没有，换成 {d}", flush=True)
+    return src
+
+
 def main():
     root, script, out = sys.argv[1], sys.argv[2], sys.argv[3]
     plan = json.load(open(sys.argv[4])) if len(sys.argv) > 4 and sys.argv[4] else DEFAULT_PLAN
     os.makedirs(os.path.join(out, "shots"), exist_ok=True)
     dst = os.path.join(root, "assets", "engines", "qk")
     os.makedirs(dst, exist_ok=True)
-    shutil.copy(script, os.path.join(dst, os.path.basename(script)))
+    open(os.path.join(dst, os.path.basename(script)), "w", encoding="utf-8", newline="\n").write(patch_ir(script, root))
     with open(os.path.join(root, "bin", "session_info.tmp"), "w") as f:
         f.write("..\\assets\\engines\\qk\\" + os.path.basename(script))
 

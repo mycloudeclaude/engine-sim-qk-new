@@ -69,8 +69,9 @@ def torque_at(tab, thr, rpm):
     return float(ta + (tb - ta) * w)
 
 
-def prepare(capdir, work, cfg, oss_layers_csv):
-    """返回 (分层目录, traces)：和 record_preset 自己用 es-record 录出来的一样的东西"""
+def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
+    """返回 (分层目录, traces)：和 record_preset 自己用 es-record 录出来的一样的东西。
+    idle_capdir：起动 + 怠速改用另一次内录（只补录起动怠速时用，例如水平对置 4 缸整套里油门 0 熄火了）"""
     sr, x, marks, info = load(capdir)
     print(f"社区版内录：{len(x) / sr:.0f} 秒，断音 {info['underrun_events']} 次（开头那 1 次是程序还没开始写）")
     tab = torque_table(oss_layers_csv)
@@ -95,7 +96,9 @@ def prepare(capdir, work, cfg, oss_layers_csv):
                 wavfile.write(os.path.join(study, base + ".wav"), sr, seg)
                 continue
             wavfile.write(os.path.join(raw, base + ".wav"), sr, seg)
-            f = seg.astype(np.float64) / 32768
+            f = seg.astype(np.float64)
+            if np.abs(f).max() > 2:          # 老的 int16 录音
+                f /= 32768
             rows.append({"file": base + ".wav", "set": levels.index(thr) if thr in levels else 0, "throttle": thr,
                          "target_rpm": rpm, "mean_rpm": rpm, "rpm_jitter": 0,
                          "rms_db": round(20 * np.log10(np.sqrt(np.mean(f ** 2)) + 1e-12), 4), "samples": len(seg),
@@ -119,27 +122,35 @@ def prepare(capdir, work, cfg, oss_layers_csv):
     def at(name):
         return next(t for t, e in marks if e == name)
 
-    # 起动 + 怠速：t = 0 是按下 S
-    t_start = next(t for t, e in marks if e == "hold S")
-    t_rel = next(t for t, e in marks if e == "release S")
-    t_idle_end = at("idle end")
-    wavfile.write(os.path.join(work, "start_idle.wav"), sr, x[int(t_start * sr):int(t_idle_end * sr)])
+    # 起动 + 怠速：t = 0 是按下 S（可以来自另一次内录）
+    xs, ms = x, marks
+    if idle_capdir:
+        sr2, xs, ms, _ = load(idle_capdir)
+        assert sr2 == sr
+        print(f"起动和怠速用另一次内录：{idle_capdir}")
+    t_start = next(t for t, e in ms if e == "hold S")
+    t_rel = next(t for t, e in ms if e == "release S")
+    t_idle_end = next(t for t, e in ms if e == "idle end")
+    wavfile.write(os.path.join(work, "start_idle.wav"), sr, xs[int(t_start * sr):int(t_idle_end * sr)])
     cyl = cfg.get("cylinders", 8)
+    # 找怠速转速的范围按这台车的怠速定（以前写死 400–1600，F1 V12 怠速 3840、CC850 1790 都会找错）
+    ir = float(cfg.get("idle", {}).get("rpm", 900))
+    rlo, rhi = 0.4 * ir, max(1600.0, 2.5 * ir)
     # 社区版着车后先冲高再回落（F136E 约 6.5 秒才稳）：起动声放到稳住为止，怠速循环从稳了以后取（和 cut_idle.py 一样）
-    y = x[int(t_start * sr):int(t_idle_end * sr)]
-    final = firing_rpm(y[-int(6 * sr):].astype(np.float64), sr, cyl, 400, 1600)
+    y = xs[int(t_start * sr):int(t_idle_end * sr)]
+    final = firing_rpm(y[-int(6 * sr):].astype(np.float64), sr, cyl, rlo, rhi)
     crank_end = t_rel - t_start
     steady = None
     tt = crank_end + 0.5
     while tt + 2 <= len(y) / sr - 1:
-        if all(abs(firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, 400, 1600) - final) <= 0.02 * final
+        if all(abs(firing_rpm(y[int(u * sr):int((u + 2) * sr)].astype(np.float64), sr, cyl, rlo, rhi) - final) <= 0.02 * final
                for u in np.arange(tt, len(y) / sr - 2, 0.5)):
             steady = tt
             break
         tt += 0.5
     if steady is None or steady > len(y) / sr - 4:
         raise SystemExit("怠速一直没稳住（最后 6 秒 %.0f 转）" % final)
-    idle_rpm = firing_rpm(y[int((steady + 1) * sr):int((steady + 4) * sr)].astype(np.float64), sr, cyl, 400, 1600)
+    idle_rpm = firing_rpm(y[int((steady + 1) * sr):int((steady + 4) * sr)].astype(np.float64), sr, cyl, rlo, rhi)
     tr_idle = "[idle] t=%.2f rpm=%d\n" % (crank_end, idle_rpm)
     tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (q, idle_rpm) for q in np.arange(crank_end, t_idle_end - t_start, 0.5))
     tr_idle += "[steady] t=%.2f rpm=%d\n" % (steady, idle_rpm)

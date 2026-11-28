@@ -68,6 +68,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--out", default=None)
     ap.add_argument("--capture", default=None, help="社区版内录的目录（tools/capture）：不用 es-record 录，用它剪")
+    ap.add_argument("--capture-idle", default=None, help="起动 + 怠速用另一次内录（只补录了起动怠速时）")
     ap.add_argument("--oss-layers", default=None, help="开源版同一台的 layers.csv（只取扭矩表）")
     a = ap.parse_args()
 
@@ -115,11 +116,11 @@ def main():
     if a.capture:
         sys.path.insert(0, os.path.join(ROOT, "tools", "capture"))
         import from_capture
-        d, tr = from_capture.prepare(a.capture, work, cfg, a.oss_layers or os.path.join(out, "layers.csv"))
+        d, tr = from_capture.prepare(a.capture, work, cfg, a.oss_layers or os.path.join(out, "layers.csv"), a.capture_idle)
         dirs = [d]
         traces.update(tr)
         cfg["source_engine"] = "community 0.1.14a（CI 内录）"
-        idle["throttle"] = float(cfg["idle"].get("throttle", 0) or 0)   # 内录时起动前放的怠速油门（make_capture_job：> 0 才放；F430 社区版是 0）
+        idle["throttle"] = float(cfg.get("capture_idle_throttle", cfg["idle"].get("throttle", 0)) or 0)   # 内录时起动前放的怠速油门（make_capture_job：> 0 才放；F430 社区版是 0）
         if cfg.get("inertia") is None:
             import re as _re
             ol = os.path.join(os.path.dirname(a.oss_layers or os.path.join(out, "layers.csv")), "engine.lua")

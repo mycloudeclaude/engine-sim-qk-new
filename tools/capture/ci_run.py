@@ -27,6 +27,7 @@ def main():
     study = (os.environ.get("QK_IN_STUDY") or "yes") == "yes"
     idle_secs = os.environ.get("QK_IN_IDLE_SECS") or "12"
     opts_path = os.path.join(HERE, "push_opts.json")
+    o = {}
     if os.environ.get("QK_EVENT") == "push" and os.path.exists(opts_path):
         o = json.load(open(opts_path, encoding="utf-8"))
         mode = o.get("mode", mode)
@@ -35,6 +36,7 @@ def main():
         study = o.get("study", study)
     if os.environ.get("QK_MATRIX_PRESET"):          # 一次录几台：每台一个任务，车型由 workflow 的 matrix 给
         preset = os.environ["QK_MATRIX_PRESET"]
+    mode = (o.get("modes") or {}).get(preset, mode)  # 每台可以单独指定（例如只补录起动怠速的用 idle）
     print(f"模式 {mode}，车型 {preset}，怠速 {idle_secs} 秒，油门研究 {study}", flush=True)
     if mode not in ("idle", "mini", "full"):
         sys.exit(f"mode 只能是 idle / mini / full：{mode}")
