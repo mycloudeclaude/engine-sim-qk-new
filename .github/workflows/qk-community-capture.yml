@@ -13,9 +13,6 @@ on:
       speed:
         description: "播放指针速度（机器慢就放慢，程序的模拟跟着慢）"
         default: "0.1"
-  push:
-    branches: [ "main", "qk/recorder" ]
-    paths: [ "tools/capture/**", ".github/workflows/qk-community-capture.yml" ]
 
 permissions:
   contents: write
@@ -45,9 +42,15 @@ jobs:
       - name: 依赖
         run: pip install numpy pillow
 
-      - name: 解压社区版
+      # 社区版 exe 不放仓库：从 Secret QK_ES14_URL 下载（所有者提供）
+      - name: 下载并解压社区版
         shell: pwsh
-        run: Expand-Archive third_party\engine-sim-v0.1.14a.zip -DestinationPath es14
+        env:
+          QK_ES14_URL: ${{ secrets.QK_ES14_URL }}
+        run: |
+          if (-not $env:QK_ES14_URL) { Write-Error "没有设置 Secret QK_ES14_URL（社区版 0.1.14a 的下载地址）"; exit 1 }
+          Invoke-WebRequest $env:QK_ES14_URL -OutFile engine-sim-v0.1.14a.zip
+          Expand-Archive engine-sim-v0.1.14a.zip -DestinationPath es14
 
       - name: 录（社区版）
         shell: pwsh
