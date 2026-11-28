@@ -1,9 +1,16 @@
 # 晴空试验：在 GitHub 的 Windows 机器上跑社区版 0.1.14a，模拟按键、内录声音，看会不会卡顿 / 爆音。
 # 产物发到 Releases（qk-capture-<编号>）：capture.wav（48 kHz 立体声，loopback 内录）、events.json（每个动作的时刻）、shots/（每 2 秒截图）。
 name: qk-community-capture
+# 触发：手动（Actions 页 Run workflow），或推送到 capture/idle 分支（只录起动 + 怠速，几分钟）。
+# 所有者 2026-11-27：不要长时间跑、不要反复失败——每次只跑一个短任务，失败了先查原因再跑。
 on:
+  push:
+    branches: [capture/idle]
   workflow_dispatch:
     inputs:
+      mode:
+        description: "idle = 只录起动 + 怠速（几分钟）；full = 整套分层（约 2 小时）"
+        default: "idle"
       preset:
         description: "presets 下的车型 id"
         default: "f136e"
@@ -20,7 +27,7 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
-    timeout-minutes: 240
+    timeout-minutes: ${{ (inputs.mode || 'idle') == 'idle' && 30 || 200 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,14 +49,18 @@ jobs:
       - name: 依赖
         run: pip install numpy pillow
 
-      # 社区版 exe 不放仓库：从 Secret QK_ES14_URL 下载（所有者提供）
+      # 社区版 exe 不放仓库（不进 git 历史）：有 Secret QK_ES14_URL 就从那里下；
+      # 没有就从本仓库（私有）的预发布 Release「qk-es14」（私有仓库，只有所有者看得到）取附件 engine-sim-v0.1.14a.zip
       - name: 下载并解压社区版
         shell: pwsh
         env:
           QK_ES14_URL: ${{ secrets.QK_ES14_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not $env:QK_ES14_URL) { Write-Error "没有设置 Secret QK_ES14_URL（社区版 0.1.14a 的下载地址）"; exit 1 }
-          Invoke-WebRequest $env:QK_ES14_URL -OutFile engine-sim-v0.1.14a.zip
+          if ($env:QK_ES14_URL) { Invoke-WebRequest $env:QK_ES14_URL -OutFile engine-sim-v0.1.14a.zip }
+          else { gh release download qk-es14 -R ${{ github.repository }} -p engine-sim-v0.1.14a.zip }
+          $h = (Get-FileHash engine-sim-v0.1.14a.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "2fc1e7c2ad6a94af4bbe78e69907b57aad3d5ebda7d55563e24fa2e14707fbe6") { Write-Error "社区版 zip 校验不对：$h"; exit 1 }
           Expand-Archive engine-sim-v0.1.14a.zip -DestinationPath es14
 
       - name: 录（社区版）
@@ -61,11 +72,10 @@ jobs:
           New-Item -ItemType Directory -Force capture_out | Out-Null
           $env:QK_DS_SPEED = "${{ inputs.speed || '0.1' }}"
           $preset = "${{ inputs.preset || 'f136e' }}"
-          $study = if ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
-          python tools\capture\make_capture_job.py presets\$preset job.json $study
-          if ("${{ github.event_name }}" -eq "push") { Remove-Item job.json }   # 推代码时只跑短的试验计划
-          $plan = if (Test-Path job.json) { "job.json" } else { "" }
-          python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out $plan
+          $mode = "${{ inputs.mode || 'idle' }}"
+          $opt = if ($mode -eq "idle") { "--idle" } elseif ("${{ inputs.study || 'yes' }}" -eq "yes") { "--study" } else { "" }
+          python tools\capture\make_capture_job.py presets\$preset job.json $opt
+          python tools\capture\community_capture.py $root presets\$preset\engine.mr capture_out job.json
           Copy-Item presets\$preset\record.json capture_out\ -ErrorAction SilentlyContinue
           Get-ChildItem capture_out
 
@@ -77,5 +87,5 @@ jobs:
         run: |
           if (Test-Path capture_out) {
             Compress-Archive -Path capture_out\* -DestinationPath capture.zip
-            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}（${{ inputs.preset || 'f136e' }}）" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
+            gh release create "qk-capture-${{ github.run_number }}" capture.zip --prerelease --target ${{ github.sha }} --title "社区版自动内录 #${{ github.run_number }}（${{ inputs.preset || 'f136e' }}，${{ inputs.mode || 'idle' }}）" --notes "capture.wav（假 dsound.dll 内录，44.1 kHz 16 位）+ events.json（每个动作的时刻）+ 截图"
           }

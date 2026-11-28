@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """按 presets/<id>/record.json 生成社区版录音的按键计划（community_capture.py 用）。
 
-用法：python make_capture_job.py presets/f136e 输出.json [--study]
+用法：python make_capture_job.py presets/f136e 输出.json [--study | --idle]
+  --idle：只录起动 + 怠速（先试听 idle.flac 用，模拟约 20 秒）
   起动 → 怠速 → 限速器 → 测功机定速分层（每个转速 × 每档油门）[→ 油门档位研究：3 个转速 × 12 档]
 时间都是模拟里的秒。测功机转速社区版只能 100 转一格、最低 1000 转。
 """
@@ -12,6 +13,7 @@ import sys
 def main():
     preset, out = sys.argv[1], sys.argv[2]
     study = "--study" in sys.argv
+    idle_only = "--idle" in sys.argv
     cfg = json.load(open(preset + "/record.json", encoding="utf-8"))
     r, rpms = cfg["rpm"]["from"], []
     while r < cfg["rpm"]["to"] * 0.97:
@@ -22,8 +24,14 @@ def main():
     grid = sorted({min(top, max(1000, int(round(x / 100.0)) * 100)) for x in rpms})
     thr = cfg["throttle"]
     settle, secs = cfg.get("settle", 1.5), cfg.get("secs", 2.5)
-    plan = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5],
-            ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"], ["wait", 8.0], ["mark", "idle end"],
+    head = [["wait", 3], ["mark", "ignition on"], ["tap", "A"], ["wait", 0.5],
+            ["mark", "start"], ["hold", "S", 2.0], ["mark", "starter released"]]
+    if idle_only:
+        plan = head + [["wait", 12.0], ["mark", "idle end"], ["wait", 1]]
+        json.dump(plan, open(out, "w"), indent=0)
+        print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + 12 + 1))
+        return
+    plan = head + [["wait", 8.0], ["mark", "idle end"],
             ["mark", "limiter"], ["hold", "R", 4.0], ["mark", "limiter end"], ["wait", 4.0],
             ["tap", "H"], ["tap", "D"], ["fine_on"]]
     for rpm in grid:
