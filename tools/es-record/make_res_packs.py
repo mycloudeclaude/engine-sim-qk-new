@@ -78,9 +78,11 @@ def main():
         for k in keys:
             src = os.path.join(ROOT, 'out', k)
             os.makedirs(os.path.join(d, k))
-            for f in os.listdir(src):
-                if f.endswith('.flac') or f == 'engine.lua':
-                    shutil.copy(os.path.join(src, f), os.path.join(d, k, f))
+            # 只拷 engine.lua 用到的素材（out/<id> 里可能留着旧的开源版文件，转速格子不一样，名字不重）
+            lua = open(os.path.join(src, 'engine.lua'), encoding='utf-8').read()
+            used = sorted(set(re.findall(r'[A-Za-z0-9_]+\.flac', lua)))
+            for f in used + ['engine.lua']:
+                shutil.copy(os.path.join(src, f), os.path.join(d, k, f))
             info = car_info(k, src)
             if pid == 'engine_f430':
                 info['name'] = NAMES[k] + '（校准）'
