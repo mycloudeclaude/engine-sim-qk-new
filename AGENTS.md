@@ -104,15 +104,16 @@
 ## 六、车机运行时要知道的
 
 - 需要引擎补的能力写在 `docs/晴空引擎需求_声浪.md`（释放声音、分层播放器多组、公共模块、异步载入、车上真实油门等）。
-- **分包（r313 起，所有者 2026-11-25 定）**：仪表盘只自带雷克萨斯 LFA（`engine/lfa/`）；另外 8 款按巡航转速分两个资源包
-  `engine_set_low`（G63、M177、Emira、F430、60° V6）、`engine_set_high`（AE86、CC850、水平对置 4 缸、F1 V12），`provides: ["engine"]`，
+- **分包（r313 起，所有者 2026-11-25 定）**：仪表盘 v30 起不自带声浪（所有者 2026-11-28）；按巡航转速分两个资源包
+  `engine_set_low`（Emira、F430、雷克萨斯 LFA、60° V6；2026-11-29 所有者删掉了 G63、M177，素材还在 `out/`）、`engine_set_high`（AE86、CC850、水平对置 4 缸、F1 V12），`provides: ["engine"]`，
   r314 起按 `items.engine` 一款一项（每项 `id` `name` `thumb` `entry: "<key>/engine.lua"` `meta`，`meta.api` = 1），`min_app` 314。
   用 `tools/es-record/make_res_packs.py 目录 版本 [仪表盘目录]` 生成（同时画每款的缩略图；给了仪表盘目录就画 LFA 的并打出自带项），再用晴空的 `pack.py` 出 zip + SQL。
   仪表盘的「声浪」是 `resource` 控件（动态列表，像字体）：值 `""` 关 / `"@self/lfa"` 自带 / `"engine_set_low/emira"`；脚本 `res.item("engine", 值)` → `ES.fromItem(it)`。
   选着的没装 / 删了 / 灰了，App 自己把值退回「关」。**不写 `uses_default`**（所有者：不要自动下载）。
 - 只载入选中的那一台；素材是 16 位存（r313，一台 13–20 MB）。换车型：旧的淡出 0.3 秒 → `buf:release()`（马上退出预算）→ `ctx:loadSounds` 后台一批解码，解完才点火出声。
   不再「造垃圾催回收」。调试：`--config snd_debug=1` 每 2 秒打一行 `SNDSTAT`（`ctx:stats()`：late / gaps / xrun / stalls）。
-- 资源包的 `size_decoded_mb` 是四款加起来（约 62 MB），同一时刻只有一款在内存里。
+- 资源包的 `size_decoded_mb` 是四款加起来（约 60–90 MB），同一时刻只有一款在内存里。
+- **交付前检查**（2026-11-29 限速器接缝事故以后）：`pack_audit`（每个文件解码、循环接缝、内部突跳）+ 每台互动场景 60 秒预览（输出相邻样本跳变 > 0.3、SNDSTAT late / gaps / stalls）。素材里约 2.5% 的样本在满幅，是社区版原样（图形版本身就这样），不是剪出来的。
 
 ## 六·五、开车时的换挡、油门、声场（所有者 2026-11-25 定）
 
