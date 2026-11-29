@@ -176,8 +176,15 @@ def prepare(capdir, work, cfg, oss_layers_csv, idle_capdir=None):
     tr_idle += "".join("[thr] t=%.2f rpm=%d\n" % (q, idle_rpm) for q in np.arange(crank_end, t_idle_end - t_start, 0.5))
     tr_idle += "[steady] t=%.2f rpm=%d\n" % (steady, idle_rpm)
     print(f"怠速（发火频率算的）{idle_rpm:.0f} 转；起动机按了 {crank_end:.2f} 秒；{steady:.1f} 秒稳住")
-    # 限速器
-    t_lim = next(t for t, e in marks if e == "hold R")
-    t_lim_end = next(t for t, e in marks if e == "release R")
-    wavfile.write(os.path.join(work, "limiter.wav"), sr, x[int(t_lim * sr):int((t_lim_end + 0.5) * sr)])
+    # 限速器：只要按住 R 的那一段（以前多剪了松开 R 以后的 0.5 秒，循环里带着掉转速，而且接缝没有交叉淡化 → 每圈「啪」一下）
+    lx, lm = x, marks
+    if idle_capdir and any(e == "hold R" for _, e in ms):
+        lx, lm = xs, ms            # 补录的那次里也录了限速器：用它（整套那次可能已经熄火，例如水平对置 4 缸）
+        print("限速器也用补录的那次")
+    t_lim = next(t for t, e in lm if e == "hold R")
+    t_lim_end = next(t for t, e in lm if e == "release R")
+    seg = lx[int(t_lim * sr):int(t_lim_end * sr)]
+    if np.sqrt(np.mean((seg.astype(np.float64) / (32768 if np.abs(seg).max() > 2 else 1)) ** 2)) < 1e-3:
+        raise SystemExit("限速器那段没声音（发动机熄火了？）：要补录（push_opts 的 modes 写 idle，idle 模式也录限速器）")
+    wavfile.write(os.path.join(work, "limiter.wav"), sr, seg)
     return raw, {"idle": tr_idle, "lim": ""}

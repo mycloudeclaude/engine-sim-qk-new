@@ -45,7 +45,9 @@ def main():
     post = [["fine_set", 0.0], ["fine_off"]] if ith > 0 else []
     if idle_only:
         isecs = float(next((a.split("=")[1] for a in sys.argv if a.startswith("--idle-secs=")), 12))
-        plan = head + [["wait", isecs], ["mark", "idle end"]] + post + [["wait", 1]]
+        # 也录一段限速器（和整套一样按 R 4 秒）：补录起动怠速的车，整套那次可能已经熄火，限速器就是哑的
+        plan = head + [["wait", isecs], ["mark", "idle end"]] + post + [
+            ["mark", "limiter"], ["hold", "R", 4.0], ["mark", "limiter end"], ["wait", 1]]
         json.dump(plan, open(out, "w"), indent=0)
         print("只录起动 + 怠速：模拟约 %.0f 秒" % (3 + 0.5 + 2 + isecs + 1))
         return

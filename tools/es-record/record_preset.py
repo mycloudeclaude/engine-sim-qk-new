@@ -62,6 +62,8 @@ def loop_cut(x, sr, t0, t1, fade=0.05):
     a, b = int(t0 * sr), int(t1 * sr)
     seg = x[a:b].astype(np.float64).copy()
     tail = x[b:b + int(fade * sr)].astype(np.float64)
+    # 后面不够交叉淡化：接缝会有跳变（车机上每圈「啪」一下），宁可停下来
+    assert len(tail) == int(fade * sr) and len(seg) == b - a, f"循环 {t0}–{t1} 秒超出素材（{len(x) / sr:.2f} 秒），接缝没法淡化"
     w = np.sin(np.linspace(0, np.pi / 2, len(tail))) ** 2
     seg[:len(tail)] = seg[:len(tail)] * w + tail * (1 - w)
     return seg
@@ -206,7 +208,14 @@ def main():
     L = round(idle["loop_cycles"] * 120 / idle["rpm"] * sr) / sr
     write_flac(os.path.join(out, "idle.flac"), loop_cut(x, sr, idle["loop_from"], idle["loop_from"] + L), sr)
     sr, y = wavfile.read(os.path.join(work, "limiter.wav"))
-    write_flac(os.path.join(out, "limiter.flac"), loop_cut(y, sr, lim["from"], lim["from"] + lim["secs"]), sr)
+    l_from, l_secs = lim["from"], lim["secs"]
+    room = len(y) / sr - 0.05 - 0.02          # 后面要留交叉淡化的 0.05 秒
+    if l_from + l_secs > room:                # 内录里按 R 只按了 4 秒：从 1.5 秒（已经顶到断油）起，剪到松开前
+        l_from = min(l_from, 1.5)
+        l_secs = round(room - l_from, 2)
+        print(f"限速器循环：{l_from} 秒起 {l_secs} 秒")
+    lseg = loop_cut(y, sr, l_from, l_from + l_secs)
+    write_flac(os.path.join(out, "limiter.flac"), lseg, sr)
 
     # engine.lua（给场景包）
     meta = json.load(open(os.path.join(out, "layers.json")))
