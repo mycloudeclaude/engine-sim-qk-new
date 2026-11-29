@@ -128,5 +128,7 @@
  "cylinders": 8,
  "layout": "mid",
  "dyno_max": 8500,
- "capture_idle_throttle": 0.0
+ "capture_idle_throttle": 0.0,
+ "capture_jitter": 0.0,
+ "capture_jitter_note": "高频噪声（脚本 jitter = 图形版按 B 调的 high freq. noise）按真车校准（hf_noise_cal.py，2026-11-29 所有者同意）：脚本原值 0.8 → 0.0"
 }

@@ -127,5 +127,7 @@
  "cylinders": 4,
  "layout": "front",
  "capture_idle_throttle": 0.03,
- "_notes": {}
+ "_notes": {},
+ "capture_jitter": 0.15,
+ "capture_jitter_note": "高频噪声（脚本 jitter = 图形版按 B 调的 high freq. noise）按真车校准（hf_noise_cal.py，2026-11-29 所有者同意）：脚本原值 1.0 → 0.15"
 }

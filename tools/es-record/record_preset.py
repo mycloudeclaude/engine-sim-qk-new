@@ -15,6 +15,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -205,7 +206,9 @@ def main():
     n = int(0.08 * sr)
     st[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
     write_flac(os.path.join(out, "start.flac"), st, sr)
-    L = round(idle["loop_cycles"] * 120 / idle["rpm"] * sr) / sr
+    # 怠速循环至少 2 秒（所有者 2026-11-29 同意）：F1 V12 怠速 5283 转时 20 个工作循环只有 0.45 秒，每秒重复两次多，听得出「机关枪」
+    cyc = max(int(idle["loop_cycles"]), math.ceil(2.0 * idle["rpm"] / 120))
+    L = round(cyc * 120 / idle["rpm"] * sr) / sr
     write_flac(os.path.join(out, "idle.flac"), loop_cut(x, sr, idle["loop_from"], idle["loop_from"] + L), sr)
     sr, y = wavfile.read(os.path.join(work, "limiter.wav"))
     l_from, l_secs = lim["from"], lim["secs"]

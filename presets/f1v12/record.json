@@ -128,5 +128,7 @@
  "cylinders": 12,
  "layout": "mid",
  "cruise_rpm": 5000,
- "capture_idle_rpm_seen": 5300
+ "capture_idle_rpm_seen": 5300,
+ "capture_jitter": 0.0,
+ "capture_jitter_note": "高频噪声（脚本 jitter = 图形版按 B 调的 high freq. noise）按真车校准（hf_noise_cal.py，2026-11-29 所有者同意）：脚本原值 0.1 → 0.0"
 }

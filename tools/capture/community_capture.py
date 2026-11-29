@@ -322,6 +322,7 @@ DEFAULT_PLAN = [
 ]
 
 
+
 def patch_ir(script, root):
     """社区预设常引用社区版库里没有的冲击响应（M177 的 smooth_21 / 22、CC850 的 smooth_34：作者自己改了 impulse_responses.mr）。
     社区版遇到就「SCRIPT FAILED TO COMPILE … UNDEFINED MEMBER」、整段静音（2026-11-28 两台因此白录）。
@@ -362,7 +363,15 @@ def main():
     os.makedirs(os.path.join(out, "shots"), exist_ok=True)
     dst = os.path.join(root, "assets", "engines", "qk")
     os.makedirs(dst, exist_ok=True)
-    open(os.path.join(dst, os.path.basename(script)), "w", encoding="utf-8", newline="\n").write(patch_ir(script, root))
+    text = patch_ir(script, root)
+    # 高频噪声（= 图形版按住 B 调的 jitter）按真车校准过的值：record.json 的 capture_jitter（hf_noise_cal.py 算的）
+    rj = os.path.join(os.path.dirname(os.path.abspath(script)), "record.json")
+    jit = json.load(open(rj, encoding="utf-8")).get("capture_jitter") if os.path.exists(rj) else None
+    if jit is not None:
+        from script_patch import patch_jitter
+        text = patch_jitter(text, jit)
+        print(f"高频噪声 jitter = {jit}（record.json capture_jitter）")
+    open(os.path.join(dst, os.path.basename(script)), "w", encoding="utf-8", newline="\n").write(text)
     with open(os.path.join(root, "bin", "session_info.tmp"), "w") as f:
         f.write("..\\assets\\engines\\qk\\" + os.path.basename(script))
 
