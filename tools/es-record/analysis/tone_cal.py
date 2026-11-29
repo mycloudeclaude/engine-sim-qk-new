@@ -59,6 +59,52 @@ def biquad(kind, f, fs, gain_db=0.0, q=0.7071):
     return np.array([b[0] / a[0], b[1] / a[0], b[2] / a[0], 1.0, a[1] / a[0], a[2] / a[0]])
 
 
+def kweight(x, fs):
+    """ITU-R BS.1770 的 K 计权（高架 +4 dB @ 1682 Hz + 高通 38 Hz），算响度用"""
+    hs = biquad("highshelf", 1681.97, fs, 4.0)
+    w0 = 2 * np.pi * 38.135 / fs
+    c, sn = np.cos(w0), np.sin(w0)
+    al = sn / (2 * 0.5003)
+    b = [(1 + c) / 2, -(1 + c), (1 + c) / 2]
+    a = [1 + al, -2 * c, 1 - al]
+    hp = np.array([b[0] / a[0], b[1] / a[0], b[2] / a[0], 1.0, a[1] / a[0], a[2] / a[0]])
+    return sosfilt(np.array([hs, hp]), x)
+
+
+def loudness(x, fs):
+    return float(np.mean(kweight(x, fs) ** 2))
+
+
+def limiter(x, fs, att=0.001, rel=0.08, ratio=20.0):
+    """和车机 DynamicsCompressorNode 一样的算法（阈值 0 dBFS、硬拐点）"""
+    a = np.exp(-1 / (att * fs)); r = np.exp(-1 / (rel * fs))
+    xdb = 20 * np.log10(np.maximum(np.abs(x), 1e-6))
+    over = np.maximum(0.0, xdb) * (1 - 1 / ratio)
+    env = 0.0
+    out = np.empty_like(x)
+    idx = np.nonzero(over > 0)[0]
+    if len(idx) == 0:
+        return x.copy()
+    # 只有过了阈值的地方、和它后面释放的那一段要算；其余 env 指数衰减
+    e = np.empty(len(x))
+    for i in range(len(x)):
+        red = over[i]
+        env = a * env + (1 - a) * red if red > env else r * env + (1 - r) * red
+        e[i] = env
+    return x * 10 ** (-e / 20)
+
+
+BASS_LEVELS = ("mid", "high")
+
+
+def bass_db(cal, level):
+    """和 lib/enginesound.lua 的 M.bassDb 一样：中 = 按真车算的值，至少 +4；高 = 中 + 4，最多 +13"""
+    g = max(cal, 4.0)
+    if level == "high":
+        g = min(13.0, g + 4.0)
+    return g
+
+
 def load_factor(pedal, rpm, idle, lim):
     span = max(1.0, lim - idle)
     return float(np.clip(0.7 * min(1.0, pedal / 0.4) + 0.3 * min(1.0, max(0.0, rpm - idle) / (0.6 * span)), 0, 1))
@@ -251,6 +297,32 @@ def main():
     tone["makeupL"], tone["makeupStart"] = makeup_table(("bass",))
     tone["makeupLNoBass"], tone["makeupStartNoBass"] = makeup_table(("notch", "hf"))
 
+    # 低音增强（中 / 高）：响度（K 计权）补回不开低音时的样子，峰值交给车机上的限幅（阈值 0 dBFS）
+    def loud_gain(x, gb):
+        y = sosfilt(np.array([biquad("lowshelf", BASS_F, sr, gb)]), x) if gb > 0 else x
+        ref = loudness(x, sr)
+        g = np.sqrt(ref / max(loudness(y, sr), 1e-12))
+        for _ in range(2):                 # 限幅吃掉一点响度：按压完以后的再补一次
+            z = limiter(g * y, sr)
+            g *= np.sqrt(ref / max(loudness(z, sr), 1e-12))
+        return float(min(g, 10 ** (12 / 20)))
+    tone["loud"] = {}
+    for lev in BASS_LEVELS:
+        rows = []
+        for fn, (_, _, x) in files.items():
+            if fn == "start.flac":
+                continue
+            rows.append((Lof[fn], fn, x))
+        tab = []
+        for c in (0.0, 0.25, 0.5, 0.75, 1.0):
+            sel = [(fn, x) for L, fn, x in rows if abs(L - c) <= 0.125 + 1e-9][:4]
+            if not sel:
+                tab.append([c, 1.0]); continue
+            gb = bass_db(gains_at(tone, c)[1], lev)
+            tab.append([c, round(float(np.median([loud_gain(x, gb) for _, x in sel])), 4)])
+        gb0 = bass_db(gains_at(tone, 0.0)[1], lev)
+        tone["loud"][lev] = {"L": tab, "start": round(loud_gain(files["start.flac"][2], gb0), 4)}
+
     def report(parts, fl, L):
         H = mag2(chain_sos(tone, sr, parts, L), f, sr)
         ms = np.array([metrics(f, psd[fn] * H) for fn in fl])
@@ -273,9 +345,11 @@ def main():
         tab = lambda t: "{" + ", ".join("{%s, %s}" % (a, b) for a, b in t) + "}"
         lua = ('  -- 音色校准（tools/es-record/analysis/tone_cal.py；附加处理，车机上能关）：A 消音器（固定共振）、B 高频、低音（按负载 L 插值）、整体增益（按 L 的表）\n'
                '  tone = {notches = {%s},\n          hf = {f = %s, idle = %s, load = %s}, bass = {f = %s, idle = %s, load = %s},\n'
-               '          makeupL = %s, makeupStart = %s, makeupLNoBass = %s, makeupStartNoBass = %s},\n'
+               '          makeupL = %s, makeupStart = %s, makeupLNoBass = %s, makeupStartNoBass = %s,\n'
+               '          loud = {%s}},\n'
                % (nl, tone["hf"]["f"], tone["hf"]["idle"], tone["hf"]["load"], tone["bass"]["f"], tone["bass"]["idle"], tone["bass"]["load"],
-                  tab(tone["makeupL"]), tone["makeupStart"], tab(tone["makeupLNoBass"]), tone["makeupStartNoBass"]))
+                  tab(tone["makeupL"]), tone["makeupStart"], tab(tone["makeupLNoBass"]), tone["makeupStartNoBass"],
+                  ", ".join("%s = {L = %s, start = %s}" % (k, tab(v["L"]), v["start"]) for k, v in tone["loud"].items())))
         s = re.sub(r"  -- 音色校准.*?\n  tone = \{.*?\},\n(?=\})", "", src, flags=re.S)
         k = s.rstrip().rfind("}")
         s = s[:k] + lua + s[k:]
