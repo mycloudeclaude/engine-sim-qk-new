@@ -25,9 +25,9 @@ function V.new(def)
     self.lifted = false
     self.recentPedal = 0
     self.sens = 1
-    self.stopMode = "mute"   -- 停车：mute 静音 / idle 怠速
+    self.stopMode = "idle"   -- 停车：mute 静音 / idle 怠速
     self.brakeMode = "lift"  -- 刹车、动能回收：lift 松油门的声音 / quiet 渐渐安静
-    self.shiftMode = "comfort" -- 换挡风格：comfort 舒适（巡航在不发抖的最低转速上）/ sport 运动（高 25%）/ track 赛道（高 60%）
+    self.shiftMode = "sport"   -- 换挡风格：comfort 舒适（巡航在不发抖的最低转速上）/ sport 运动（高 25%）/ track 赛道（高 60%）
     self.coastMode = "cruise"-- 轻微减速（> -0.08 g）：cruise 按巡航的油门 / overrun 拖转（原来的，发动机没在烧，声音像「嚓嚓」的摩擦）
     self.aS = 0
     return self

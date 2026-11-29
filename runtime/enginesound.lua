@@ -80,7 +80,7 @@ function M.new(ctx, src, opts, onReady)
     self.level.gain.value = 0.944
     -- 音色校准：out → 消音器（peaking × n）→ 高架 → 低架 → 整体增益 → 音量起伏 → level
     self.tone = def.tone
-    self.topt = {muffler = opts.muffler ~= false, hfcal = opts.hfcal ~= false, bass = opts.bass ~= false, dyn = tonumber(opts.dyn) or 0}
+    self.topt = {muffler = opts.muffler ~= false, hfcal = opts.hfcal ~= false, bass = M.bassLevel(opts.bass), dyn = tonumber(opts.dyn) or 0}
     local prev = self.out
     local function bq(kind, f, q)
         local b = ctx:createBiquadFilter()
@@ -96,9 +96,16 @@ function M.new(ctx, src, opts, onReady)
     end
     self.mk = ctx:createGain()
     self.dyn = ctx:createGain()
+    -- 低音增强把音量补回原来的响度以后，峰值会超过满幅：这里压住（阈值 0 dBFS、硬拐点，
+    -- 不开低音时素材峰值 ≤ 满幅，它一下都不动，和图形版一样）
+    self.lim = ctx:createDynamicsCompressor()
+    self.lim.threshold.value = 0; self.lim.knee.value = 0; self.lim.ratio.value = 20
+    self.lim.attack.value = 0.001; self.lim.release.value = 0.08
     prev:connect(self.mk)
     self.mk:connect(self.dyn)
-    self.dyn:connect(self.level)
+    self.dyn:connect(self.lim)
+    self.lim:connect(self.level)
+    self.idleW = 0
     self.L = 0
     self.level:connect(opts.destination or ctx.destination)
 
@@ -202,9 +209,24 @@ end
 
 function M:starting() return not self.ready or self.ctx.currentTime < self.startUntil end
 
--- 音色校准的开关：{muffler = bool, hfcal = bool, bass = bool, dyn = 0 / 5 / 10 / 15}
+-- 低音增强的档：off / mid / high（v30 及以前存的 true / "on" = mid）
+function M.bassLevel(v)
+    if v == false or v == "off" then return "off" end
+    if v == "high" then return "high" end
+    return "mid"
+end
+-- 两档低音的量（dB，160 Hz 低架）：中 = 按真车算的值，至少 +4；高 = 中 + 4，最多 +13。tone_cal.py 用同一个公式算响度补偿表
+function M.bassDb(cal, level)
+    if level == "off" then return 0 end
+    local g = math.max(cal, 4)
+    if level == "high" then g = math.min(13, g + 4) end
+    return g
+end
+
+-- 音色校准的开关：{muffler = bool, hfcal = bool, bass = "off" / "mid" / "high", dyn = 0 / 5 / 10 / 15}
 function M:setTone(o)
     for k, v in pairs(o or {}) do self.topt[k] = v end
+    self.topt.bass = M.bassLevel(self.topt.bass)
     self.topt.dyn = tonumber(self.topt.dyn) or 0
     self:toneUpdate(self.L or 0, self:starting(), 0.08)
 end
@@ -229,21 +251,27 @@ function M:toneUpdate(L, starting, tau)
     if T then
         for _, n in ipairs(self.notchN) do n.node.gain:setTargetAtTime(o.muffler and n.g or 0, t, tau) end
         local gh = T.hf.idle + (T.hf.load - T.hf.idle) * L
-        local gb = T.bass.idle + (T.bass.load - T.bass.idle) * L
+        local gb = M.bassDb(T.bass.idle + (T.bass.load - T.bass.idle) * L, o.bass)
         self.hfN.gain:setTargetAtTime(o.hfcal and gh or 0, t, tau)
-        self.bassN.gain:setTargetAtTime(o.bass and gb or 0, t, tau)
-        useBass = o.bass and (T.bass.idle > 0 or T.bass.load > 0)
+        self.bassN.gain:setTargetAtTime(gb, t, tau)
+        useBass = gb > 0
         anyAB = (o.muffler and #self.notchN > 0) or (o.hfcal and (T.hf.idle < 0 or T.hf.load < 0))
     end
     local mk = 1
-    if useBass then
-        mk = starting and T.makeupStart or interp(T.makeupL, L)
+    local loud = T and T.loud and T.loud[o.bass]
+    if useBass and loud then
+        -- 低音增强：响度（K 计权）补回不开低音时的样子（所有者 2026-11-29：不要让用户自己调音量），峰值交给 self.lim
+        mk = (starting and loud.start or interp(loud.L, L))
+        if anyAB then mk = mk * (starting and T.makeupStartNoBass or interp(T.makeupLNoBass, L)) end
+    elseif useBass then
+        mk = starting and T.makeupStart or interp(T.makeupL, L)        -- 老的素材包（没有响度表）：峰值压回原来
     elseif anyAB then
         mk = starting and T.makeupStartNoBass or interp(T.makeupLNoBass, L)
     end
     self.mk.gain:setTargetAtTime(mk, t, tau)
-    -- C：起动声不压；之后按 L
-    local db = starting and 0 or -(o.dyn or 0) * (1 - L)
+    -- C：只压怠速（所有者 2026-11-29：选了降低是整体都小了，不对）。idleW 在 update 里按
+    -- 「停着怠速 / 转速贴着怠速、几乎没踩」算，开起来（踩了油门或者转速上去了）就是 0；起动声不压
+    local db = starting and 0 or -(o.dyn or 0) * (self.idleW or 0)
     self.dyn.gain:setTargetAtTime(10 ^ (db / 20), t, starting and 0.05 or 0.2)
 end
 
@@ -312,6 +340,15 @@ function M:update(dt, st)
     local tau = 0.025
     for i, lp in ipairs(self.loops) do lp.gain:setTargetAtTime(g[i], t, tau) end
     self.L = self:loadOf(mode, rpm, st.pedal)
+    if mode == "idle" then
+        self.idleW = 1
+    elseif mode == "run" then
+        local wp = 1 - clamp((st.pedal or 0) / 0.08, 0, 1)
+        local wr = 1 - clamp((rpm - def.idle) / (0.25 * def.idle), 0, 1)
+        self.idleW = wp * wr
+    else
+        self.idleW = 0
+    end
     self:toneUpdate(self.L, mode == "start")
     self.idleG.gain:setTargetAtTime(gIdle, t, 0.06)
     self.limG.gain:setTargetAtTime(gLim, t, 0.03)
@@ -337,11 +374,11 @@ function M:release()
     dis(self.idleSrc); dis(self.idleG); dis(self.limSrc); dis(self.limG); dis(self.startSrc)
     dis(self.out); dis(self.level)
     for _, n in ipairs(self.notchN or {}) do dis(n.node) end
-    dis(self.hfN); dis(self.bassN); dis(self.mk); dis(self.dyn)
+    dis(self.hfN); dis(self.bassN); dis(self.mk); dis(self.dyn); dis(self.lim)
     for _, b in ipairs(self.bufs or {}) do pcall(function() b:release() end) end
     self.bufs, self.loops, self.idleSrc, self.limSrc, self.startSrc, self.startBuf, self.noise = {}, nil, nil, nil, nil, nil, nil
     self.idleG, self.limG, self.out, self.level = nil, nil, nil, nil
-    self.notchN, self.hfN, self.bassN, self.mk, self.dyn = {}, nil, nil, nil, nil
+    self.notchN, self.hfN, self.bassN, self.mk, self.dyn, self.lim = {}, nil, nil, nil, nil, nil
     self.ready = false
 end
 
