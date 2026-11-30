@@ -202,6 +202,35 @@ def main():
     idle["rpm"] = int(round(idle_rpm))
 
     sr, x = wavfile.read(os.path.join(work, "start_idle.wav"))
+    idle["start_rpm"] = idle["rpm"]
+    if len(st_rows):
+        # 起动声不等到「完全稳住」（所有者 2026-11-30：Emira 的起动声 11 秒，实际 3–4 秒就点着了，后面都是重复的；
+        # 社区版着车以后怠速还要慢慢爬 5–8 秒，那一段听着就是同一个声音）：着车后音量到了怠速的 3 dB 以内、
+        # 转速在怠速的 75%–110%（不在冲高）就收尾，再多 0.5 秒。车机上接怠速循环时从这时的转速慢慢升到怠速（startRpm）
+        sys.path.insert(0, os.path.join(ROOT, "tools", "capture"))
+        from from_capture import firing_rpm
+        xf = x.astype(np.float64)
+        if np.abs(xf).max() > 2:
+            xf /= 32768
+        cyl = cfg.get("cylinders", 8)
+        rr = lambda a_, b_: firing_rpm(xf[int(a_ * sr):int(b_ * sr)], sr, cyl, 0.5 * idle_rpm, 1.3 * idle_rpm)
+        fin = xf[int(idle["loop_from"] * sr):int((idle["loop_from"] + 2) * sr)]
+        fdb = 20 * np.log10(np.sqrt(np.mean(fin ** 2)) + 1e-9)
+        t_ = crank_end + 1.0
+        while t_ < idle["start_secs"] - 0.5:
+            w_ = xf[int((t_ - 1) * sr):int(t_ * sr)]
+            ok_l = 20 * np.log10(np.sqrt(np.mean(w_ ** 2)) + 1e-9) >= fdb - 3
+            r_ = rr(t_ - 1, t_)
+            rw = firing_rpm(xf[int((t_ - 1) * sr):int(t_ * sr)], sr, cyl, 0.5 * idle_rpm, 2.5 * idle_rpm)   # 宽范围看是不是还在冲高（F430 着车后冲到 1600）
+            if ok_l and 0.75 * idle_rpm <= r_ <= 1.10 * idle_rpm and rw <= 1.15 * idle_rpm:
+                new = round(t_ + 0.5, 2)
+                if new < idle["start_secs"]:
+                    print(f"起动声提前收尾：{idle['start_secs']} → {new} 秒（这时 {r_:.0f} 转，怠速 {idle_rpm:.0f}）")
+                    idle["start_secs"] = new
+                    idle["start_idle_at"] = round(new - 0.1, 2)
+                    idle["start_rpm"] = int(round(rr(new - 1, new)))
+                break
+            t_ += 0.25
     st = x[:int(idle["start_secs"] * sr)].astype(np.float64).copy()
     n = int(0.08 * sr)
     st[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
@@ -239,7 +268,7 @@ def main():
     for m in meta["layers"]:
         lua.append('    {file = "%s", rpm = %d, level = %d},' % (m["file"], round(m["rpm"]), levels.index(m["throttle"]) + 1))
     lua += ['  },',
-            f'  idleLoop = "idle.flac", start = "start.flac", startIdleAt = {idle["start_idle_at"]}, limiterLoop = "limiter.flac",',
+            f'  idleLoop = "idle.flac", start = "start.flac", startIdleAt = {idle["start_idle_at"]}, startRpm = {idle.get("start_rpm", idle["rpm"])}, limiterLoop = "limiter.flac",',
             '  torque = {']
     for k in levels:
         lua.append('    {' + ", ".join("{%d, %s}" % (r_, t_) for r_, t_ in sorted(tq[float(k)])) + '},')

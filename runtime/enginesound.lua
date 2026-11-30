@@ -202,6 +202,19 @@ function M:start()
     s:start(t)
     self.startSrc = s
     self.startUntil = t + self.def.startIdleAt
+    -- 起动声在怠速还没爬到位时就收尾了（所有者 2026-11-30：Emira 起动声 11 秒太长，后面都是重复的）：
+    -- 接上怠速循环时从收尾那一刻的转速（startRpm）起，3 秒升到怠速，听着是连着的
+    local pr = self.idleSrc and self.idleSrc.playbackRate
+    if pr then
+        pr:cancelScheduledValues(t)
+        local r0 = (self.def.startRpm or self.def.idle) / self.def.idle
+        if r0 < 0.97 then
+            pr:setValueAtTime(r0, self.startUntil)
+            pr:linearRampToValueAtTime(1, self.startUntil + 3.0)
+        else
+            pr:setValueAtTime(1, t)
+        end
+    end
     self:toneUpdate(0, true, 0.005)       -- 起动声用怠速那组音色 + 自己的整体增益，不压音量
     self.out.gain:cancelScheduledValues(t)
     self.out.gain:setValueAtTime(1, t)
