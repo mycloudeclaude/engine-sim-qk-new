@@ -15,3 +15,4 @@ compile_commands.json
 /build*/
 error_log.log
 __pycache__/
+out/*_hf50/
