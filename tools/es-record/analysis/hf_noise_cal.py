@@ -76,10 +76,26 @@ def main():
             if np.sqrt((y ** 2).mean()) < 0.01:
                 print(f"  jitter {j}: 熄火了，跳过"); continue
             t, fl = metrics(sr, y)
-            rows.append((j, t, fl, abs(t - TILT) + abs(fl - FLOOR)))
-            print(f"  jitter {j:<5}  倾斜 {t:6.1f}（真车 {TILT}）  底噪 {fl:6.1f}（真车 {FLOOR}）  误差 {rows[-1][3]:5.1f}")
+            # 加油分层也要看（2026-11-30：60° V6 怠速正好，开起来还是沙沙——分层比真车多 5 dB）
+            lim = float(cfg.get("rpm", {}).get("to", 6000))
+            ld = os.path.join(td, "L"); os.makedirs(ld, exist_ok=True)
+            rp = ",".join(str(int(r)) for r in (0.35 * lim, 0.5 * lim, 0.7 * lim))
+            subprocess.run([a.es_record, sp, "layers", ld, "--rpm", rp, "--thr", "0.05,0.15,0.3", "--secs", "2",
+                            "--leveler", "--es", os.path.join(ROOT, "es")], check=True, cwd=td,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            lf = []
+            for f in sorted(os.listdir(ld)):
+                if f.endswith(".wav"):
+                    s2, z = wavfile.read(os.path.join(ld, f)); z = z.astype(np.float64)
+                    if np.sqrt((z ** 2).mean()) > 0.01:
+                        lf.append(metrics(s2, z)[1])
+            lfl = float(np.median(lf)) if lf else fl
+            rows.append((j, t, fl, abs(t - TILT) + abs(fl - FLOOR) + abs(lfl - FLOOR), lfl))
+            print(f"  jitter {j:<5}  怠速倾斜 {t:6.1f}（真车 {TILT}）  怠速底噪 {fl:6.1f}  加油底噪 {lfl:6.1f}（真车 {FLOOR}）  误差 {rows[-1][3]:5.1f}")
     best = min(rows, key=lambda r: r[3])
     print(f"{pid}: 脚本原值 {j0} → 推荐 {best[0]}")
+    if best[0] < 0.5 * j0:
+        print("  注意：低于原值的 50%。所有者实车（2026-11-30）：F1 V12 降到 0 声音完全变样、很怪，50% 更好——降得多的要出原值 / 50% / 推荐三版给所有者听")
     if a.write:
         p = os.path.join(a.preset, "record.json")
         c = json.load(open(p, encoding="utf-8"))
