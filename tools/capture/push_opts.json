@@ -1,1 +1,1 @@
-{"mode": "full", "idle_secs": 14, "study": false, "presets": ["boxer4", "f136e", "cc850", "ae86", "f1v12"], "study_presets": ["ae86"]}
+{"mode": "full", "idle_secs": 14, "study": false, "presets": ["boxer4", "f136e", "cc850", "ae86", "f1v12"], "jitter": {"boxer4": 0.5, "f136e": 0.4, "cc850": 0.1075, "ae86": 0.0431, "f1v12": 0.05}}

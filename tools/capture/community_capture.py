@@ -367,6 +367,8 @@ def main():
     # 高频噪声（= 图形版按住 B 调的 jitter）按真车校准过的值：record.json 的 capture_jitter（hf_noise_cal.py 算的）
     rj = os.path.join(os.path.dirname(os.path.abspath(script)), "record.json")
     jit = json.load(open(rj, encoding="utf-8")).get("capture_jitter") if os.path.exists(rj) else None
+    if os.environ.get("QK_JITTER"):                 # push_opts 的 jitter：对比用的临时值，优先
+        jit = float(os.environ["QK_JITTER"])
     if jit is not None:
         from script_patch import patch_jitter
         text = patch_jitter(text, jit)

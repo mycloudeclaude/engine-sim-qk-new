@@ -16,6 +16,8 @@ SETS = {
     'engine_set_low': ('声浪包·低转巡航', ['emira', 'f136e', 'lfa', 'v6imp'], '巡航转速低（约 2200–3100 转起）的四款：法拉利 V8、雷克萨斯 V10 和两台 V6。全部是社区版 engine-sim 0.1.14a 内录（和图形版一样的物理），带音色校准'),
     'engine_set_high': ('声浪包·高转巡航', ['ae86', 'cc850', 'boxer4', 'f1v12'], '巡航转速高（约 3000 转以上）的四款：高转四缸、超跑 V8、F1 V12。全部是社区版 engine-sim 0.1.14a 内录（和图形版一样的物理），带音色校准'),
     # 所有者 2026-11-28：单独一个 F430，带音色校准（消音器 / 高频 / 低音，tone_cal.py），上车对比改善了没有
+    # 所有者 2026-11-29：沙沙声全去掉少了真实感，5 台重录的按脚本原值的 50% 再录一版单独打包，上车对比（素材在 out/<key>_hf50）
+    'engine_hf50': ('声浪包·高频噪声 50% 对比', ['f136e', 'ae86', 'cc850', 'boxer4', 'f1v12'], '对比用：高频噪声（图形版按 B 调的 high freq. noise）是脚本原值的 50%%（正式包里是按真车校准的值），其他和正式包一样。社区版 engine-sim 0.1.14a 内录', dict(src='_hf50', name='（高频 50%）', accent=(80, 210, 120))),
     'engine_f430': ('法拉利 F430 声浪（音色校准试听）', ['f136e'], '社区版 engine-sim 0.1.14a 内录（和图形版一样的物理：怠速约 915 转、着车后冲高回落）；带按真车排气录音算的音色校准（模拟消音器、高频校准、低音），要仪表盘 v28 以上才用得上这些开关'),
 }
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc'
@@ -67,16 +69,18 @@ def main():
         del sys.argv[i:i + 2]
     out = sys.argv[1]
     ver = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-    for pid, (title, keys, desc) in SETS.items():
+    for pid, spec in SETS.items():
+        title, keys, desc = spec[:3]
+        opt = spec[3] if len(spec) > 3 else {}
         if only and pid not in only:
             continue
-        accent = (255, 140, 40) if 'high' in pid else ((230, 40, 40) if 'f430' in pid else (90, 180, 255))
+        accent = opt.get('accent') or ((255, 140, 40) if 'high' in pid else ((230, 40, 40) if 'f430' in pid else (90, 180, 255)))
         d = os.path.join(out, pid)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(os.path.join(d, 'licenses'))
         items, lic = [], ['声浪素材由 engine-sim（MIT，github.com/ange-yaghi/engine-sim）按晴空的规则离线录制（engine-sim-qk 仓库）。', '']
         for k in keys:
-            src = os.path.join(ROOT, 'out', k)
+            src = os.path.join(ROOT, 'out', k + opt.get('src', ''))
             os.makedirs(os.path.join(d, k))
             # 只拷 engine.lua 用到的素材（out/<id> 里可能留着旧的开源版文件，转速格子不一样，名字不重）
             lua = open(os.path.join(src, 'engine.lua'), encoding='utf-8').read()
@@ -86,10 +90,12 @@ def main():
             info = car_info(k, src)
             if pid == 'engine_f430':
                 info['name'] = NAMES[k] + '（校准）'
+            if opt.get('name'):
+                info['name'] = NAMES[k] + opt['name']
             car_thumb(os.path.join(d, k, 'thumb.webp'), k, info, accent)
             meta = {kk: info[kk] for kk in ('cylinders', 'layout', 'idle', 'limiter', 'cruise')}
             meta['api'] = 1
-            nm = NAMES[k] + ('（校准）' if pid == 'engine_f430' else '')      # 和低转包里那台分得清
+            nm = NAMES[k] + ('（校准）' if pid == 'engine_f430' else opt.get('name', ''))      # 和正式包里那台分得清
             items.append({"id": k, "name": nm, "thumb": k + "/thumb.webp", "entry": k + "/engine.lua", "meta": meta})
             lic += ['== %s (%s) ==' % (NAMES[k], k), open(os.path.join(ROOT, 'presets', k, 'README.md')).read().strip(), '']
         open(os.path.join(d, 'licenses', 'SOURCES.txt'), 'w').write('\n'.join(lic))

@@ -71,7 +71,11 @@ def main():
     script = os.path.join(pdir, "engine.mr")
     out = os.path.join(ROOT, "capture_out")
     os.makedirs(out, exist_ok=True)
-    r = subprocess.run([sys.executable, os.path.join(HERE, "community_capture.py"), es_root, script, out, job])
+    env = dict(os.environ)
+    jo = (o.get("jitter") or {}).get(preset)        # 对比用：这次录音临时改高频噪声（不改 record.json）
+    if jo is not None:
+        env["QK_JITTER"] = str(jo)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "community_capture.py"), es_root, script, out, job], env=env)
     sys.exit(r.returncode)
 
 
