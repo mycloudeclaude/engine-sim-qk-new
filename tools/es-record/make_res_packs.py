@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NAMES = dict(emira='路特斯 Emira V6', m177='奔驰 M177 V8', cc850='柯尼塞格 CC850 V8', f1v12='法拉利 F1 V12（赛车）', g63v12='奔驰 G63 V12',
-             ae86='丰田 AE86 4A-GZE', boxer4='水平对置 4 缸 VVL', v6imp='改进版 60° V6', lfa='雷克萨斯 LFA V10', f136e='法拉利 F430 V8')
+             ae86='丰田 AE86 4A-GZE', boxer4='斯巴鲁 FA24 水平对置4缸 竞技版', v6imp='福特 GT 3.5 V6', lfa='雷克萨斯 LFA V10', f136e='法拉利 F430 V8')
 SETS = {
     'engine_set_low': ('声浪包·低转巡航', ['emira', 'f136e', 'lfa', 'v6imp'], '巡航转速低（约 2200–3100 转起）的四款：法拉利 V8、雷克萨斯 V10 和两台 V6。全部是社区版 engine-sim 0.1.14a 内录（和图形版一样的物理），带音色校准'),
     'engine_set_high': ('声浪包·高转巡航', ['ae86', 'cc850', 'boxer4', 'f1v12'], '巡航转速高（约 3000 转以上）的四款：高转四缸、超跑 V8、F1 V12。全部是社区版 engine-sim 0.1.14a 内录（和图形版一样的物理），带音色校准'),
@@ -24,7 +24,7 @@ FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc'
 
 
 LAYOUT = dict(front='前置', mid='中置', rear='后置')
-KIND = dict(emira='V6', m177='V8 双涡轮', cc850='V8 双涡轮', f1v12='V12', g63v12='V12', ae86='直列 4 缸', boxer4='水平对置 4 缸', v6imp='V6', lfa='V10', f136e='V8 平面曲轴')
+KIND = dict(emira='V6', m177='V8 双涡轮', cc850='V8 双涡轮', f1v12='V12', g63v12='V12', ae86='直列 4 缸', boxer4='水平对置 4 缸 VVL', v6imp='60° V6', lfa='V10', f136e='V8 平面曲轴')
 
 
 def car_thumb(path, key, info, accent):
@@ -47,7 +47,11 @@ def car_thumb(path, key, info, accent):
         g.line([(cx + R * math.cos(t), cy + R * math.sin(t)), (cx + (R - 14) * math.cos(t), cy + (R - 14) * math.sin(t))], fill=accent, width=3)
     fb, fm, fs = (ImageFont.truetype(FONT % 'Bold', 38), ImageFont.truetype(FONT % 'Regular', 24), ImageFont.truetype(FONT % 'Regular', 18))
     name = info['name']
-    g.text((26, 24), name, font=fb, fill=(242, 242, 242))
+    sz = 38                                      # 名字长的缩小字号，别画出格子（例如「斯巴鲁 FA24 水平对置4缸 竞技版」）
+    while sz > 22 and g.textlength(name, font=fb) > W - 52:
+        sz -= 2
+        fb = ImageFont.truetype(FONT % 'Bold', sz)
+    g.text((26, 24 + (38 - sz) // 2), name, font=fb, fill=(242, 242, 242))
     g.rectangle([26, 78, 110, 81], fill=accent)
     g.text((26, 100), '%s · %s' % (KIND.get(key, ''), LAYOUT.get(info['layout'], '')), font=fm, fill=(210, 215, 225))
     g.text((26, 200), '怠速 %d  断油 %d  巡航 %d 转起' % (info['idle'], info['limiter'], info['cruise']), font=fs, fill=(160, 168, 182))
