@@ -200,15 +200,6 @@ local function soundMode(self, inGearLocked)
     return "run"
 end
 
--- 给声浪的油门（self.pedal）平滑地跟上目标（2026-12-01 App 负责人在电脑上复现换挡爆音：换挡时油门 1.0 → 0 一步切、0.25 秒后一步跳回，
--- 声音 60 ms 掉 18 dB 又 80 ms 冲回满幅，「断—嘭」）。换挡按真车减扭矩算（油门减一半，不是断油），下降 60 ms、回来 100 ms。
--- 断油（限速器）照样一步切：那是真的断油。
-local function feedPedal(self, target, dt, hard)
-    if hard then self.pedal = target return end
-    local tau = target > self.pedal and 0.10 or 0.06
-    self.pedal = self.pedal + (target - self.pedal) * math.min(1, dt / tau)
-end
-
 -- 互动：踏板 → 车
 function V:stepSim(dt, pedal, brake)
     local c, d = self.car, self.def
@@ -230,8 +221,8 @@ function V:stepSim(dt, pedal, brake)
     local locked = true
     local T
     if self.shiftT > 0 then
-        -- 换挡中：声音按减扭矩（油门减一半），车照样有七成的力往前推（自动挡换挡时扭矩不会完全断开，加速只是变小，不会变成减速）
-        feedPedal(self, self.pedalIn * 0.5, dt)
+        -- 换挡中：声音按断油（松一下），车照样有七成的力往前推（自动挡换挡时扭矩不会完全断开，加速只是变小，不会变成减速）
+        self.pedal = 0
         T = 0.7 * math.max(0, ES.torque(d, self.rpm, self.pedalIn))
         local target = self:engineRpmInGear(dt)
         self.rpm = self.rpm + (target - self.rpm) * math.min(1, dt / (c.shift * 0.4))
@@ -250,7 +241,7 @@ function V:stepSim(dt, pedal, brake)
             p = 0
         end
         self.lastCut = (self.lastCut or 9) + dt
-        feedPedal(self, p, dt, (self.cutT or 0) > 0)
+        self.pedal = p
         T = ES.torque(d, self.rpm, p)
     end
     local F = T * c.gears[self.gear] * c.final * 0.9 / c.tireR
@@ -303,10 +294,10 @@ function V:stepDrive(dt, v, accG)
     end
     smoothPedal(self, p, dt)
     if self.shiftT > 0 then
-        feedPedal(self, self.pedalIn * 0.5, dt)
+        self.pedal = 0
         self.rpm = self.rpm + (rpm - self.rpm) * math.min(1, dt / (c.shift * 0.4))
     else
-        feedPedal(self, self.pedalIn, dt)
+        self.pedal = self.pedalIn
         self.rpm = self.rpm + (rpm - self.rpm) * math.min(1, dt / 0.05)
     end
     liftCheck(self, dt)

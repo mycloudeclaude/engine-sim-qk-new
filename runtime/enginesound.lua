@@ -77,9 +77,7 @@ function M.new(ctx, src, opts, onReady)
     -- 素材的峰值是图形版的满幅（16 位削顶）；车机输出口有 -0.5 dBFS 的峰值限幅器，
     -- 先降 0.5 dB，让限幅器碰不到单段素材（否则每个尖峰都被它压一下，和图形版不一样）
     self.level = ctx:createGain()
-    -- 0.944（−0.5 dB）× −2.5 dB 余量 = 0.708（所有者 2026-12-01 同意）：两层素材叠加 + self.lim 漏过的峰值实测到 +2.1 dBFS，
-    -- App 最后一级限幅（−0.5 dBFS）一直在压，换挡、加油冲上来那一下更硬（App r343 负责人诊断）。降了以后基本碰不到
-    self.level.gain.value = 0.708
+    self.level.gain.value = 0.944
     -- 音色校准：out → 消音器（peaking × n）→ 高架 → 低架 → 整体增益 → 音量起伏 → level
     self.tone = def.tone
     self.topt = {muffler = opts.muffler ~= false, hfcal = opts.hfcal ~= false, bass = M.bassLevel(opts.bass), dyn = tonumber(opts.dyn) or 0}
